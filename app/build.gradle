@@ -3,6 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val releaseStoreFile = providers.gradleProperty("SGS_STORE_FILE").orNull
+    ?: System.getenv("SGS_STORE_FILE")
+val releaseStorePassword = providers.gradleProperty("SGS_STORE_PASSWORD").orNull
+    ?: System.getenv("SGS_STORE_PASSWORD")
+val releaseKeyAlias = providers.gradleProperty("SGS_KEY_ALIAS").orNull
+    ?: System.getenv("SGS_KEY_ALIAS")
+val releaseKeyPassword = providers.gradleProperty("SGS_KEY_PASSWORD").orNull
+    ?: System.getenv("SGS_KEY_PASSWORD")
+
 android {
     namespace = "com.sadiastudio.snakechanger"
     compileSdk = 34
@@ -15,6 +24,17 @@ android {
         versionName = "1.1.0"
     }
 
+    signingConfigs {
+        if (!releaseStoreFile.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled = false
@@ -22,6 +42,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfigs.findByName("release")?.let {
+                signingConfig = it
+            }
         }
     }
 
@@ -45,6 +68,4 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.activity:activity-ktx:1.8.2")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-    // Add Monetag AAR or SDK dependency here when integrating live native ads
-    // implementation(files("libs/monetag-sdk.aar"))
 }
