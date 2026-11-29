@@ -84,6 +84,11 @@ class MainActivity : AppCompatActivity() {
         adManager.triggerTopBannerAd()
         syncAllUi()
         startFiveStepLoading()
+
+        try {
+            UpdateChecker.checkForUpdate(this)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun loadSavedState() {
@@ -178,7 +183,6 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#080810"))
         }
 
-        // ওপরে ২২০ dp জায়গা ছেড়ে দিয়ে তার নিচে MENU / SET রাখা হয়েছে
         val topSpaceAndNav = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(248)).apply {
                 bottomMargin = dp(4)
@@ -207,7 +211,6 @@ class MainActivity : AppCompatActivity() {
         topSpaceAndNav.addView(topNavRow)
         mainColumn.addView(topSpaceAndNav)
 
-        // চিকন প্লেয়ার আইডি বক্স (Slim Player Box)
         val playerBox = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(360), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(4)
@@ -361,7 +364,6 @@ class MainActivity : AppCompatActivity() {
         gameWrap.addView(canvasFrame)
         mainColumn.addView(gameWrap)
 
-        // ৪টি দিকের বাটন ও মাঝের OK বাটন
         val dpadGrid = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
@@ -1160,7 +1162,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // প্যানেলের শুরুটাও ওপরের ২২০ dp জায়গার নিচে নামানো হয়েছে
     private fun showPanel(title: String, populate: (LinearLayout) -> Unit) {
         panelContainer.removeAllViews()
         panelContainer.visibility = View.VISIBLE
@@ -1278,7 +1279,6 @@ class MainActivity : AppCompatActivity() {
         gameView.stopLoop()
     }
 
-    // শুধু ৪টি দিকের বাটন ও মাঝের OK বাটনের সাইজ বড় করা হয়েছে
     private fun makeControlButton(label: String, isOk: Boolean, onClick: () -> Unit): Button {
         return Button(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(92), dp(62))
