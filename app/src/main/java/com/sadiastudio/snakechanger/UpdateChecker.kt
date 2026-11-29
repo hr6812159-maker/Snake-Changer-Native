@@ -9,7 +9,7 @@ import kotlin.concurrent.thread
 
 object UpdateChecker {
 
-    private const val VERSION_JSON_URL = "https://example.com/version.json"
+    private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/hr6812159-maker/snake-changer-update/refs/heads/main/version.json"
     private const val FALLBACK_STORE_URL = "https://uptodown.com/"
 
     fun checkForUpdate(activity: Activity) {
