@@ -12,18 +12,18 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
-object NotificationHelper {
-    private const val CHANNEL_ID = "snake_changer_update_channel"
-    private const val CHANNEL_NAME = "Game Updates"
-    private const val NOTIFICATION_ID = 1025
+class NotificationHelper(private val context: Context) {
+
+    private val channelId = "snake_changer_update_channel"
+    private val channelName = "Game Updates"
+    private val notificationId = 1025
 
     fun showUpdateNotification(
-        context: Context,
         title: String = "New version available",
         message: String = "${GameData.GAME_NAME} can be updated.",
         downloadUrl: String
     ) {
-        createChannelIfNeeded(context)
+        createChannelIfNeeded()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -43,9 +43,9 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
 
-        val pendingIntent = PendingIntent.getActivity(context, NOTIFICATION_ID, openIntent, flags)
+        val pendingIntent = PendingIntent.getActivity(context, notificationId, openIntent, flags)
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(message)
@@ -55,14 +55,14 @@ object NotificationHelper {
             .build()
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        manager?.notify(NOTIFICATION_ID, notification)
+        manager?.notify(notificationId, notification)
     }
 
-    private fun createChannelIfNeeded(context: Context) {
+    private fun createChannelIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL_ID,
-                CHANNEL_NAME,
+                channelId,
+                channelName,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Notifications for new Snake Changer updates"
