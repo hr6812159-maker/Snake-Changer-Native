@@ -165,7 +165,7 @@ object GameData {
 
     fun encodeCoins(amount: Int): String {
         val safe = amount.coerceAtLeast(0)
-        val raw = "$COIN_SALT$safe"
+        val raw = "${COIN_SALT}$safe"
         return Base64.encodeToString(raw.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
     }
 
@@ -173,6 +173,7 @@ object GameData {
         if (encoded.isNullOrBlank()) return START_COINS
         return try {
             val decoded = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
+            if (!decoded.startsWith(COIN_SALT)) return START_COINS
             val numStr = decoded.removePrefix(COIN_SALT)
             numStr.toInt().coerceAtLeast(0)
         } catch (_: Exception) {
