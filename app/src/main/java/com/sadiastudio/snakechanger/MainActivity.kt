@@ -174,7 +174,7 @@ class MainActivity : AppCompatActivity() {
             )
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(10), dp(12), dp(10), dp(34))
+            setPadding(dp(10), dp(12), dp(10), dp(22))
             setBackgroundColor(Color.parseColor("#080810"))
         }
 
@@ -361,6 +361,7 @@ class MainActivity : AppCompatActivity() {
         gameWrap.addView(canvasFrame)
         mainColumn.addView(gameWrap)
 
+        // ৪টি দিকের বাটন ও মাঝের OK বাটন
         val dpadGrid = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
@@ -370,7 +371,7 @@ class MainActivity : AppCompatActivity() {
         val rowTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(4))
+            setPadding(0, 0, 0, dp(8))
         }
         rowTop.addView(makeControlButton("↑", isOk = false) { gameView.steer(GameView.Direction.UP) })
         dpadGrid.addView(rowTop)
@@ -378,13 +379,13 @@ class MainActivity : AppCompatActivity() {
         val rowMid = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(4))
+            setPadding(0, 0, 0, dp(8))
         }
         rowMid.addView(makeControlButton("←", isOk = false) { gameView.steer(GameView.Direction.LEFT) })
         val okBtn = makeControlButton("OK", isOk = true) { gameView.togglePauseMatch() }.apply {
             (layoutParams as LinearLayout.LayoutParams).apply {
-                leftMargin = dp(6)
-                rightMargin = dp(6)
+                leftMargin = dp(10)
+                rightMargin = dp(10)
             }
         }
         rowMid.addView(okBtn)
@@ -1277,18 +1278,19 @@ class MainActivity : AppCompatActivity() {
         gameView.stopLoop()
     }
 
+    // শুধু ৪টি দিকের বাটন ও মাঝের OK বাটনের সাইজ বড় করা হয়েছে
     private fun makeControlButton(label: String, isOk: Boolean, onClick: () -> Unit): Button {
         return Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(62), dp(42))
+            layoutParams = LinearLayout.LayoutParams(dp(92), dp(62))
             text = label
-            textSize = if (isOk) 10.5f else 16f
+            textSize = if (isOk) 14f else 23f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(if (isOk) Color.BLACK else Color.CYAN)
             setPadding(0, 0, 0, 0)
             background = makeBoxDrawable(
                 if (isOk) "#00ffff" else "#15151f",
                 if (isOk) "#00ffff" else "#6600ffff",
-                13f,
+                15f,
                 2
             )
             setOnClickListener { onClick() }
