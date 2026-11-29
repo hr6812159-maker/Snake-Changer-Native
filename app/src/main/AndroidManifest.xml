@@ -25,9 +25,5 @@
             </intent-filter>
         </activity>
 
-        <receiver
-            android:name=".SpinReminderReceiver"
-            android:exported="false" />
-
     </application>
 </manifest>
