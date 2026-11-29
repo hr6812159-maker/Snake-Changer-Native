@@ -30,11 +30,43 @@ jobs:
           fi
           chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Decode signing keystore
+        if: secrets.SGS_STORE_FILE != ''
+        env:
+          SGS_STORE_FILE: ${{ secrets.SGS_STORE_FILE }}
+        run: |
+          echo "$SGS_STORE_FILE" | tr -d '[:space:]' | base64 --decode > app/signing.keystore
+
+      - name: Build Debug & Signed Release APK
+        env:
+          SGS_STORE_PASSWORD: ${{ secrets.SGS_STORE_PASSWORD }}
+          SGS_KEY_ALIAS: ${{ secrets.SGS_KEY_ALIAS }}
+          SGS_KEY_PASSWORD: ${{ secrets.SGS_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleDebug --stacktrace
+          if [ -f "app/signing.keystore" ]; then
+            ./gradlew assembleRelease \
+              -PSGS_STORE_FILE="signing.keystore" \
+              -PSGS_STORE_PASSWORD="$SGS_STORE_PASSWORD" \
+              -PSGS_KEY_ALIAS="$SGS_KEY_ALIAS" \
+              -PSGS_KEY_PASSWORD="$SGS_KEY_PASSWORD" \
+              --stacktrace
+          else
+            ./gradlew assembleRelease --stacktrace
+          fi
+
+      - name: Upload Release APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Snake-Changer-SGS-Release-APK
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: ignore
 
       - name: Upload Debug APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Snake-Changer-SGS-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: ignore
