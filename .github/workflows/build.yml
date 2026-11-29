@@ -34,11 +34,12 @@ jobs:
           chmod +x gradlew
 
       - name: Decode signing keystore
-        if: secrets.SGS_STORE_FILE != ''
         env:
           SGS_STORE_FILE: ${{ secrets.SGS_STORE_FILE }}
         run: |
-          echo "$SGS_STORE_FILE" | tr -d '[:space:]' | base64 --decode > app/signing.keystore
+          if [ -n "$SGS_STORE_FILE" ]; then
+            echo "$SGS_STORE_FILE" | tr -d '[:space:]' | base64 --decode > app/signing.keystore
+          fi
 
       - name: Build Debug & Signed Release APK
         env:
