@@ -186,7 +186,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val topSpaceAndNav = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(86)).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110)).apply {
                 bottomMargin = dp(6)
             }
             orientation = LinearLayout.VERTICAL
@@ -432,7 +432,7 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             layoutParams = DrawerLayout.LayoutParams(dp(180), DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.START)
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(92), dp(12), dp(20))
+            setPadding(dp(12), dp(112), dp(12), dp(20))
             setBackgroundColor(Color.parseColor("#0c0c16"))
 
             val headerRow = LinearLayout(this@MainActivity).apply {
@@ -484,7 +484,7 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             layoutParams = DrawerLayout.LayoutParams(dp(180), DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.END)
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(92), dp(12), dp(20))
+            setPadding(dp(12), dp(112), dp(12), dp(20))
             setBackgroundColor(Color.parseColor("#0c0c16"))
 
             val headerRow = LinearLayout(this@MainActivity).apply {
@@ -801,12 +801,14 @@ class MainActivity : AppCompatActivity() {
             body.addView(resetRow)
 
             body.addView(makeInfoCard(
-                title = "Game Info & Official Privacy Policy",
+                title = "Game Info & Privacy Policy",
                 lines = listOf(
-                    "• Game Name: ${GameData.GAME_NAME} (${GameData.BRAND} Edition)",
+                    "• Game: ${GameData.GAME_NAME} (${GameData.BRAND})",
                     "• Studio: ${GameData.STUDIO} | Developer: ${GameData.DEVELOPER}",
-                    "• Content Rating: Everyone 3+",
-                    "• Privacy Policy: Coins, high-scores, and progress are saved securely in local storage."
+                    "• Age Rating: Everyone (3+)",
+                    "• Local Storage: Coins, scores, levels, and settings stay saved on your device.",
+                    "• Ads: Banner and rewarded ads are served via Google AdMob.",
+                    "• Permissions: Internet & network access are used for ads and updates, and vibrate/notifications are only for gameplay feedback."
                 ),
                 borderHex = "#00ff88",
                 titleHex = "#00ff88"
@@ -985,9 +987,10 @@ class MainActivity : AppCompatActivity() {
 
             spinBtn.setOnClickListener {
                 spinBtn.isEnabled = false
-                resultText.text = "Spinning..."
+                resultText.text = "Checking Ad..."
                 adManager.showSpinRewardedAd(
                     onRewardGranted = {
+                        resultText.text = "Spinning..."
                         val reward = GameData.spinRewards[Random.nextInt(GameData.spinRewards.size)]
                         val startAngle = wheelView.angleDeg % 360f
                         val targetAngle = startAngle + 1440f + Random.nextInt(360).toFloat()
@@ -1008,6 +1011,10 @@ class MainActivity : AppCompatActivity() {
                             })
                             start()
                         }
+                    },
+                    onAdNotReadyOrFailed = {
+                        resultText.text = "Current Coins: $coins"
+                        spinBtn.isEnabled = true
                     }
                 )
             }
@@ -1196,7 +1203,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(88), 0, dp(16))
+            setPadding(0, dp(112), 0, dp(16))
             setBackgroundColor(Color.parseColor("#080810"))
         }
 
