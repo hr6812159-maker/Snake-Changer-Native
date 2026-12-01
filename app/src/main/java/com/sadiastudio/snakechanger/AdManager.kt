@@ -6,8 +6,8 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.Toast
 import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -55,9 +55,20 @@ class AdManager(private val activity: Activity) {
                 ).apply {
                     topMargin = dp(2)
                 }
+                adListener = object : AdListener() {
+                    override fun onAdFailedToLoad(loadAdError: LoadAdError) {
+                        if (!isDestroyed && !activity.isFinishing) {
+                            handler.postDelayed({
+                                if (!isDestroyed && !activity.isFinishing) {
+                                    topBannerView?.loadAd(AdRequest.Builder().build())
+                                }
+                            }, 5000)
+                        }
+                    }
+                }
             }
             topBannerView = adView
-            rootGroup?.addView(adView)
+            rootGroup.addView(adView)
             adView.loadAd(AdRequest.Builder().build())
         } catch (_: Throwable) {
         }
@@ -80,12 +91,15 @@ class AdManager(private val activity: Activity) {
                         }
                         spinRewardedAd = ad
                     }
+
                     override fun onAdFailedToLoad(loadAdError: LoadAdError) {
                         isLoadingRewarded = false
                         spinRewardedAd = null
-                        handler.postDelayed({
-                            preloadSpinRewardedAd()
-                        }, 3000)
+                        if (!isDestroyed && !activity.isFinishing) {
+                            handler.postDelayed({
+                                preloadSpinRewardedAd()
+                            }, 4000)
+                        }
                     }
                 }
             )
@@ -95,66 +109,64 @@ class AdManager(private val activity: Activity) {
         }
     }
 
-    fun showSpinRewardedAd(
-        onRewardGranted: () -> Unit,
-        onAdNotReadyOrFailed: (() -> Unit)? = null
-    ) {
+    fun showSpinRewardedAd(onProceedToSpin: () -> Unit) {
         if (isDestroyed || activity.isFinishing) {
-            onAdNotReadyOrFailed?.invoke()
+            onProceedToSpin()
             return
         }
+
         val adToShow = spinRewardedAd
         if (adToShow == null) {
             preloadSpinRewardedAd()
-            Toast.makeText(activity, "Ad loading, please try again", Toast.LENGTH_SHORT).show()
-            onAdNotReadyOrFailed?.invoke()
+            handler.post {
+                if (!isDestroyed && !activity.isFinishing) {
+                    onProceedToSpin()
+                }
+            }
             return
         }
+
         spinRewardedAd = null
-        var rewardEarned = false
-        adToShow.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() {
-                preloadSpinRewardedAd()
-                if (rewardEarned) {
-                    handler.post {
-                        if (!isDestroyed && !activity.isFinishing) {
-                            onRewardGranted()
-                        }
-                    }
-                } else {
-                    handler.post {
-                        if (!isDestroyed && !activity.isFinishing) {
-                            onAdNotReadyOrFailed?.invoke()
-                        }
-                    }
-                }
-            }
-            override fun onAdFailedToShowFullScreenContent(adError: AdError) {
-                preloadSpinRewardedAd()
-                Toast.makeText(activity, "Ad failed to show, try again", Toast.LENGTH_SHORT).show()
-                handler.post {
-                    if (!isDestroyed && !activity.isFinishing) {
-                        onAdNotReadyOrFailed?.invoke()
-                    }
+        var proceeded = false
+
+        fun proceedOnce() {
+            if (proceeded) return
+            proceeded = true
+            preloadSpinRewardedAd()
+            handler.post {
+                if (!isDestroyed && !activity.isFinishing) {
+                    onProceedToSpin()
                 }
             }
         }
+
+        adToShow.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() {
+                proceedOnce()
+            }
+
+            override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                proceedOnce()
+            }
+        }
+
         try {
             adToShow.show(activity) {
-                rewardEarned = true
+                // রিওয়ার্ড অর্জিত হলো; অ্যাড বন্ধ হলে চাকা ঘুরবে
             }
         } catch (_: Throwable) {
-            preloadSpinRewardedAd()
-            onAdNotReadyOrFailed?.invoke()
+            proceedOnce()
         }
     }
 
     fun onResume() {
         try { topBannerView?.resume() } catch (_: Throwable) {}
     }
+
     fun onPause() {
         try { topBannerView?.pause() } catch (_: Throwable) {}
     }
+
     fun onDestroy() {
         isDestroyed = true
         handler.removeCallbacksAndMessages(null)
@@ -162,6 +174,7 @@ class AdManager(private val activity: Activity) {
         topBannerView = null
         spinRewardedAd = null
     }
+
     private fun dp(value: Int): Int {
         return (value * activity.resources.displayMetrics.density).toInt()
     }
