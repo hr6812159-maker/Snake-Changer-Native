@@ -30,8 +30,11 @@ class AdManager(private val activity: Activity) {
 
     init {
         try {
-            MobileAds.initialize(activity) {}
-            preloadSpinRewardedAd()
+            MobileAds.initialize(activity) {
+                if (!isDestroyed && !activity.isFinishing) {
+                    preloadSpinRewardedAd()
+                }
+            }
         } catch (_: Throwable) {
         }
     }
@@ -51,7 +54,7 @@ class AdManager(private val activity: Activity) {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 ).apply {
-                    topMargin = dp(4)
+                    topMargin = dp(2)
                 }
             }
             topBannerView = adView
