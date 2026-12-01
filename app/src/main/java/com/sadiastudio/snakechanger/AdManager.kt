@@ -152,7 +152,7 @@ class AdManager(private val activity: Activity) {
 
         try {
             adToShow.show(activity) {
-                // রিওয়ার্ড অর্জিত হলো; অ্যাড বন্ধ হলে চাকা ঘুরবে
+                // Reward earned; wheel will spin after ad closes
             }
         } catch (_: Throwable) {
             proceedOnce()
