@@ -181,13 +181,13 @@ class MainActivity : AppCompatActivity() {
             )
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(10), dp(12), dp(10), dp(22))
+            setPadding(dp(12), dp(10), dp(12), dp(20))
             setBackgroundColor(Color.parseColor("#080810"))
         }
 
         val topSpaceAndNav = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(76)).apply {
-                bottomMargin = dp(4)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(86)).apply {
+                bottomMargin = dp(6)
             }
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.BOTTOM
@@ -214,12 +214,15 @@ class MainActivity : AppCompatActivity() {
         mainColumn.addView(topSpaceAndNav)
 
         val playerBox = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(360), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(4)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(5)
             }
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(2), dp(8), dp(2))
+            setPadding(dp(8), dp(3), dp(8), dp(3))
             background = makeBoxDrawable("#111111", "#00ffff", 8f, 1)
             setOnClickListener { openProfilePanel() }
         }
@@ -274,8 +277,11 @@ class MainActivity : AppCompatActivity() {
         mainColumn.addView(playerBox)
 
         val gameWrap = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(360), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(6)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(8)
             }
             orientation = LinearLayout.VERTICAL
         }
@@ -370,7 +376,7 @@ class MainActivity : AppCompatActivity() {
         val rowTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(8))
+            setPadding(0, 0, 0, dp(7))
         }
         rowTop.addView(makeControlButton("↑", isOk = false) { gameView.steer(GameView.Direction.UP) })
         dpadGrid.addView(rowTop)
@@ -378,13 +384,13 @@ class MainActivity : AppCompatActivity() {
         val rowMid = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(8))
+            setPadding(0, 0, 0, dp(7))
         }
         rowMid.addView(makeControlButton("←", isOk = false) { gameView.steer(GameView.Direction.LEFT) })
         val okBtn = makeControlButton("OK", isOk = true) { gameView.togglePauseMatch() }.apply {
             (layoutParams as LinearLayout.LayoutParams).apply {
-                leftMargin = dp(10)
-                rightMargin = dp(10)
+                leftMargin = dp(9)
+                rightMargin = dp(9)
             }
         }
         rowMid.addView(okBtn)
@@ -426,7 +432,7 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             layoutParams = DrawerLayout.LayoutParams(dp(180), DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.START)
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(90), dp(12), dp(20))
+            setPadding(dp(12), dp(92), dp(12), dp(20))
             setBackgroundColor(Color.parseColor("#0c0c16"))
 
             val headerRow = LinearLayout(this@MainActivity).apply {
@@ -478,7 +484,7 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             layoutParams = DrawerLayout.LayoutParams(dp(180), DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.END)
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(90), dp(12), dp(20))
+            setPadding(dp(12), dp(92), dp(12), dp(20))
             setBackgroundColor(Color.parseColor("#0c0c16"))
 
             val headerRow = LinearLayout(this@MainActivity).apply {
@@ -894,6 +900,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openSpinWheelPanel(source: DrawerSource = DrawerSource.NONE) {
         gameView.pauseMatch()
+        adManager.preloadSpinRewardedAd()
         showPanel(title = "SPIN WHEEL - Reward 1500/2000/3000 Coins", source = source) { body ->
             val wrap = LinearLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1189,7 +1196,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(86), 0, dp(16))
+            setPadding(0, dp(88), 0, dp(16))
             setBackgroundColor(Color.parseColor("#080810"))
         }
 
@@ -1315,16 +1322,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun makeControlButton(label: String, isOk: Boolean, onClick: () -> Unit): Button {
         return Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(92), dp(62))
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(56))
             text = label
-            textSize = if (isOk) 14f else 23f
+            textSize = if (isOk) 12f else 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(if (isOk) Color.BLACK else Color.CYAN)
             setPadding(0, 0, 0, 0)
             background = makeBoxDrawable(
                 if (isOk) "#00ffff" else "#15151f",
                 if (isOk) "#00ffff" else "#6600ffff",
-                15f,
+                14f,
                 2
             )
             setOnClickListener { onClick() }
