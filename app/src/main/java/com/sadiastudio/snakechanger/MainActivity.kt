@@ -30,6 +30,8 @@ import kotlin.random.Random
 
 class MainActivity : AppCompatActivity() {
 
+    private enum class DrawerSource { NONE, LEFT, RIGHT }
+
     private val prefs by lazy {
         getSharedPreferences("sgs_snake_changer_prefs", Context.MODE_PRIVATE)
     }
@@ -51,9 +53,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var stepViews: List<TextView>
     private lateinit var progressBarFill: View
     private lateinit var loadPercentText: TextView
-    private lateinit var tapToEnterBtn: Button
 
     private lateinit var panelContainer: FrameLayout
+    private var lastDrawerSource: DrawerSource = DrawerSource.NONE
     private var loadingTimer: Runnable? = null
     private var loadProgress = 0
     private var loadingFinished = false
@@ -184,7 +186,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val topSpaceAndNav = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(248)).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(76)).apply {
                 bottomMargin = dp(4)
             }
             orientation = LinearLayout.VERTICAL
@@ -354,11 +356,6 @@ class MainActivity : AppCompatActivity() {
                     syncAllUi()
                 }
             }
-            onBoardTap = {
-                runOnUiThread {
-                    gameView.togglePauseMatch()
-                }
-            }
         }
         canvasFrame.addView(gameView)
         gameWrap.addView(canvasFrame)
@@ -429,31 +426,49 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             layoutParams = DrawerLayout.LayoutParams(dp(180), DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.START)
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(220), dp(12), dp(20))
+            setPadding(dp(12), dp(90), dp(12), dp(20))
             setBackgroundColor(Color.parseColor("#0c0c16"))
 
-            addView(TextView(this@MainActivity).apply {
+            val headerRow = LinearLayout(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(10)
+                }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            headerRow.addView(TextView(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = "LEFT MENU"
                 setTextColor(Color.CYAN)
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, dp(10))
             })
+            headerRow.addView(Button(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+                text = "X"
+                setTextColor(Color.BLACK)
+                textSize = 10.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, 0, 0, 0)
+                background = makeBoxDrawable("#00ffff", "#ffffff", 14f, 1)
+                setOnClickListener { drawerLayout.closeDrawer(GravityCompat.START) }
+            })
+            addView(headerRow)
 
             addView(makeDrawerBtn("SHOP UNIQUE", "#15151f", "#00ffff") {
-                drawerLayout.closeDrawers()
-                openShopPanel(0)
+                drawerLayout.closeDrawer(GravityCompat.START)
+                openShopPanel(0, DrawerSource.LEFT)
             })
             addView(makeDrawerBtn("LEVELS LOCK", "#15151f", "#00ffff") {
-                drawerLayout.closeDrawers()
-                openLevelsPanel()
+                drawerLayout.closeDrawer(GravityCompat.START)
+                openLevelsPanel(DrawerSource.LEFT)
             })
             addView(makeDrawerBtn("SPIN WHEEL", "#15151f", "#00ff88") {
-                drawerLayout.closeDrawers()
-                openSpinWheelPanel()
+                drawerLayout.closeDrawer(GravityCompat.START)
+                openSpinWheelPanel(DrawerSource.LEFT)
             })
             addView(makeDrawerBtn("EXIT APP", "#ff4444", "#ffffff") {
-                drawerLayout.closeDrawers()
+                drawerLayout.closeDrawer(GravityCompat.START)
                 showExitConfirmDialog()
             })
         }
@@ -463,27 +478,45 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             layoutParams = DrawerLayout.LayoutParams(dp(180), DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.END)
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(220), dp(12), dp(20))
+            setPadding(dp(12), dp(90), dp(12), dp(20))
             setBackgroundColor(Color.parseColor("#0c0c16"))
 
-            addView(TextView(this@MainActivity).apply {
+            val headerRow = LinearLayout(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(10)
+                }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            headerRow.addView(TextView(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = "RIGHT MENU"
                 setTextColor(Color.parseColor("#00ff88"))
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, dp(10))
             })
+            headerRow.addView(Button(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+                text = "X"
+                setTextColor(Color.BLACK)
+                textSize = 10.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, 0, 0, 0)
+                background = makeBoxDrawable("#00ff88", "#ffffff", 14f, 1)
+                setOnClickListener { drawerLayout.closeDrawer(GravityCompat.END) }
+            })
+            addView(headerRow)
 
             addView(makeDrawerBtn("SETTINGS", "#00ff88", "#000000") {
-                drawerLayout.closeDrawers()
-                openSettingsPanel()
+                drawerLayout.closeDrawer(GravityCompat.END)
+                openSettingsPanel(DrawerSource.RIGHT)
             })
             addView(makeDrawerBtn("SOUND ON/OFF", "#15151f", "#00ffff") {
-                drawerLayout.closeDrawers()
+                drawerLayout.closeDrawer(GravityCompat.END)
                 toggleSound()
             })
             addView(makeDrawerBtn("OK PAUSE/PLAY", "#00ffff", "#000000") {
-                drawerLayout.closeDrawers()
+                drawerLayout.closeDrawer(GravityCompat.END)
                 gameView.togglePauseMatch()
             })
         }
@@ -556,7 +589,7 @@ class MainActivity : AppCompatActivity() {
             "☐ Engine Starting...",
             "☐ Levels Checking...",
             "☐ Skins Checking...",
-            "☐ Coins & Server Sync...",
+            "☐ Coins & Local Sync...",
             "☐ Player Ready..."
         )
         stepViews = initialLabels.map { label ->
@@ -593,21 +626,6 @@ class MainActivity : AppCompatActivity() {
         }
         centerCol.addView(loadPercentText)
 
-        tapToEnterBtn = Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)).apply {
-                topMargin = dp(16)
-            }
-            text = "TAP TO ENTER - SGS"
-            setTextColor(Color.BLACK)
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(24), 0, dp(24), 0)
-            background = makeBoxDrawable("#00ff88", "#00ff88", 20f, 0)
-            visibility = View.GONE
-            setOnClickListener { finishLoadingAndEnterGame() }
-        }
-        centerCol.addView(tapToEnterBtn)
-
         overlay.addView(centerCol)
         return overlay
     }
@@ -615,13 +633,12 @@ class MainActivity : AppCompatActivity() {
     private fun startFiveStepLoading() {
         loadProgress = 0
         loadingFinished = false
-        tapToEnterBtn.visibility = View.GONE
 
         val completedSteps = listOf(
             "☑ Engine Hissing Active - SGS Core",
             "☑ 15 Levels OK - 15 Snakes Found",
             "☑ Skins OK - Food Body Head Ready",
-            "☑ Coins Encrypted & Server Secure",
+            "☑ Coins Encrypted & Local Secure",
             "☑ Player Ready - Snake Changer SGS"
         )
         val thresholds = listOf(5, 28, 48, 70, 88)
@@ -629,7 +646,7 @@ class MainActivity : AppCompatActivity() {
         val tick = object : Runnable {
             override fun run() {
                 if (loadingFinished) return
-                loadProgress = (loadProgress + 2).coerceAtMost(100)
+                loadProgress = (loadProgress + 4).coerceAtMost(100)
                 loadPercentText.text = "$loadProgress%"
 
                 val maxFillWidth = dp(260)
@@ -646,18 +663,15 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 if (loadProgress >= 100) {
-                    tapToEnterBtn.visibility = View.VISIBLE
-                    uiHandler.postDelayed({
-                        if (!loadingFinished) finishLoadingAndEnterGame()
-                    }, 900)
+                    finishLoadingAndEnterGame()
                 } else {
                     loadingTimer = this
-                    uiHandler.postDelayed(this, 60)
+                    uiHandler.postDelayed(this, 45)
                 }
             }
         }
         loadingTimer = tick
-        uiHandler.postDelayed(tick, 60)
+        uiHandler.postDelayed(tick, 45)
     }
 
     private fun finishLoadingAndEnterGame() {
@@ -669,9 +683,9 @@ class MainActivity : AppCompatActivity() {
         gameView.startNewMatch(autoBegin = false)
     }
 
-    private fun openSettingsPanel() {
+    private fun openSettingsPanel(source: DrawerSource = DrawerSource.NONE) {
         gameView.pauseMatch()
-        showPanel(title = "SETTINGS & PRIVACY POLICY - ${GameData.GAME_NAME}") { body ->
+        showPanel(title = "SETTINGS & PRIVACY POLICY - ${GameData.GAME_NAME}", source = source) { body ->
             body.addView(makeInfoCard(
                 title = "${GameData.GAME_NAME.uppercase()} - ${GameData.BRAND}",
                 lines = listOf(
@@ -726,19 +740,19 @@ class MainActivity : AppCompatActivity() {
 
             body.addView(makeToggleRow("Sound Effects", soundOn) {
                 toggleSound()
-                openSettingsPanel()
+                openSettingsPanel(source)
             })
             body.addView(makeToggleRow("Vibration", vibOn) {
                 vibOn = !vibOn
                 prefs.edit().putBoolean("vibOn", vibOn).apply()
                 gameView.configureSettings(soundOn, vibOn, trailOn)
-                openSettingsPanel()
+                openSettingsPanel(source)
             })
             body.addView(makeToggleRow("Trail Effect", trailOn) {
                 trailOn = !trailOn
                 prefs.edit().putBoolean("trailOn", trailOn).apply()
                 gameView.configureSettings(soundOn, vibOn, trailOn)
-                openSettingsPanel()
+                openSettingsPanel(source)
             })
 
             val resetRow = LinearLayout(this).apply {
@@ -772,7 +786,7 @@ class MainActivity : AppCompatActivity() {
                             highScore = 0
                             prefs.edit().putInt("h", 0).apply()
                             syncAllUi()
-                            openSettingsPanel()
+                            openSettingsPanel(source)
                         }
                         .setNegativeButton("NO", null)
                         .show()
@@ -794,9 +808,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openLevelsPanel() {
+    private fun openLevelsPanel(source: DrawerSource = DrawerSource.NONE) {
         gameView.pauseMatch()
-        showPanel(title = "LEVELS - 15 Levels 15 Snakes") { body ->
+        showPanel(title = "LEVELS - 15 Levels 15 Snakes", source = source) { body ->
             for (lv in 1..15) {
                 val cfg = GameData.safeLevel(lv)
                 val fullModel = GameData.safeFull(cfg.full)
@@ -855,7 +869,7 @@ class MainActivity : AppCompatActivity() {
                             currentLevel = lv
                             prefs.edit().putInt("curLv", currentLevel).apply()
                             syncAllUi()
-                            closePanel()
+                            closePanel(returnToDrawer = false)
                             gameView.startNewMatch(autoBegin = true)
                         } else if (coins >= cost) {
                             updateCoins(coins - cost)
@@ -865,7 +879,7 @@ class MainActivity : AppCompatActivity() {
                                 .apply()
                             currentLevel = lv
                             syncAllUi()
-                            closePanel()
+                            closePanel(returnToDrawer = false)
                             gameView.startNewMatch(autoBegin = true)
                         } else {
                             showSimpleDialog("Not Enough Coins", "Need $cost Coins. You have $coins Coins.")
@@ -878,9 +892,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openSpinWheelPanel() {
+    private fun openSpinWheelPanel(source: DrawerSource = DrawerSource.NONE) {
         gameView.pauseMatch()
-        showPanel(title = "SPIN WHEEL - Reward 1500/2000/3000 Coins") { body ->
+        showPanel(title = "SPIN WHEEL - Reward 1500/2000/3000 Coins", source = source) { body ->
             val wrap = LinearLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 orientation = LinearLayout.VERTICAL
@@ -995,9 +1009,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openShopPanel(activeTab: Int) {
+    private fun openShopPanel(activeTab: Int, source: DrawerSource = DrawerSource.NONE) {
         gameView.pauseMatch()
-        showPanel(title = "SHOP UNIQUE - 4 Types") { body ->
+        showPanel(title = "SHOP UNIQUE - 4 Types", source = source) { body ->
             val tabBar = HorizontalScrollView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(8)
@@ -1024,7 +1038,7 @@ class MainActivity : AppCompatActivity() {
                         18f,
                         1
                     )
-                    setOnClickListener { openShopPanel(index) }
+                    setOnClickListener { openShopPanel(index, source) }
                 })
             }
             tabBar.addView(tabRow)
@@ -1045,14 +1059,14 @@ class MainActivity : AppCompatActivity() {
                             selectedFood = idx
                             prefs.edit().putInt("sel_food", idx).apply()
                             syncAllUi()
-                            openShopPanel(0)
+                            openShopPanel(0, source)
                         } else if (coins >= item.price) {
                             updateCoins(coins - item.price)
                             unlockItem("fP", idx)
                             selectedFood = idx
                             prefs.edit().putInt("sel_food", idx).apply()
                             syncAllUi()
-                            openShopPanel(0)
+                            openShopPanel(0, source)
                         } else {
                             showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
                         }
@@ -1073,14 +1087,14 @@ class MainActivity : AppCompatActivity() {
                             selectedBody = idx
                             prefs.edit().putInt("sel_body", idx).apply()
                             syncAllUi()
-                            openShopPanel(1)
+                            openShopPanel(1, source)
                         } else if (coins >= item.price) {
                             updateCoins(coins - item.price)
                             unlockItem("bP", idx)
                             selectedBody = idx
                             prefs.edit().putInt("sel_body", idx).apply()
                             syncAllUi()
-                            openShopPanel(1)
+                            openShopPanel(1, source)
                         } else {
                             showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
                         }
@@ -1101,14 +1115,14 @@ class MainActivity : AppCompatActivity() {
                             selectedFull = idx
                             prefs.edit().putInt("sel_full", idx).apply()
                             syncAllUi()
-                            openShopPanel(2)
+                            openShopPanel(2, source)
                         } else if (coins >= item.price) {
                             updateCoins(coins - item.price)
                             unlockItem("fbP", idx)
                             selectedFull = idx
                             prefs.edit().putInt("sel_full", idx).apply()
                             syncAllUi()
-                            openShopPanel(2)
+                            openShopPanel(2, source)
                         } else {
                             showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
                         }
@@ -1129,14 +1143,14 @@ class MainActivity : AppCompatActivity() {
                             selectedHead = idx
                             prefs.edit().putInt("sel_head", idx).apply()
                             syncAllUi()
-                            openShopPanel(3)
+                            openShopPanel(3, source)
                         } else if (coins >= item.price) {
                             updateCoins(coins - item.price)
                             unlockItem("hP", idx)
                             selectedHead = idx
                             prefs.edit().putInt("sel_head", idx).apply()
                             syncAllUi()
-                            openShopPanel(3)
+                            openShopPanel(3, source)
                         } else {
                             showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
                         }
@@ -1148,7 +1162,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openProfilePanel() {
         gameView.pauseMatch()
-        showPanel(title = "PLAYER PROFILE & SGS ID") { body ->
+        showPanel(title = "PLAYER PROFILE & SGS ID", source = DrawerSource.NONE) { body ->
             body.addView(makeInfoCard(
                 title = "SGS PLAYER ID: $playerId",
                 lines = listOf(
@@ -1162,7 +1176,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showPanel(title: String, populate: (LinearLayout) -> Unit) {
+    private fun showPanel(title: String, source: DrawerSource, populate: (LinearLayout) -> Unit) {
+        if (source != DrawerSource.NONE) {
+            lastDrawerSource = source
+        }
         panelContainer.removeAllViews()
         panelContainer.visibility = View.VISIBLE
 
@@ -1172,7 +1189,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(220), 0, dp(16))
+            setPadding(0, dp(86), 0, dp(16))
             setBackgroundColor(Color.parseColor("#080810"))
         }
 
@@ -1198,7 +1215,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, 0)
             background = makeBoxDrawable("#00ffff", "#ffffff", 17f, 2)
-            setOnClickListener { closePanel() }
+            setOnClickListener { closePanel(returnToDrawer = true) }
         })
         sheet.addView(header)
 
@@ -1217,11 +1234,21 @@ class MainActivity : AppCompatActivity() {
         panelContainer.addView(sheet)
     }
 
-    private fun closePanel() {
+    private fun closePanel(returnToDrawer: Boolean = true) {
         wheelAnimator?.cancel()
         panelContainer.visibility = View.GONE
         panelContainer.removeAllViews()
         gameView.invalidate()
+
+        val sourceToRestore = lastDrawerSource
+        lastDrawerSource = DrawerSource.NONE
+        if (returnToDrawer) {
+            when (sourceToRestore) {
+                DrawerSource.LEFT -> drawerLayout.openDrawer(GravityCompat.START)
+                DrawerSource.RIGHT -> drawerLayout.openDrawer(GravityCompat.END)
+                DrawerSource.NONE -> Unit
+            }
+        }
     }
 
     private fun toggleSound() {
@@ -1257,7 +1284,7 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (panelContainer.visibility == View.VISIBLE) {
-            closePanel()
+            closePanel(returnToDrawer = true)
             return
         }
         if (drawerLayout.isDrawerOpen(GravityCompat.START) || drawerLayout.isDrawerOpen(GravityCompat.END)) {
@@ -1267,8 +1294,14 @@ class MainActivity : AppCompatActivity() {
         showExitConfirmDialog()
     }
 
+    override fun onResume() {
+        super.onResume()
+        adManager.onResume()
+    }
+
     override fun onPause() {
         super.onPause()
+        adManager.onPause()
         gameView.pauseMatch()
     }
 
@@ -1277,6 +1310,7 @@ class MainActivity : AppCompatActivity() {
         wheelAnimator?.cancel()
         loadingTimer?.let { uiHandler.removeCallbacks(it) }
         gameView.stopLoop()
+        adManager.onDestroy()
     }
 
     private fun makeControlButton(label: String, isOk: Boolean, onClick: () -> Unit): Button {
