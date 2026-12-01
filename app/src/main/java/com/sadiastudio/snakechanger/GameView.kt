@@ -23,7 +23,6 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -67,9 +66,6 @@ class GameView @JvmOverloads constructor(
     private var soundOn = true
     private var vibOn = true
     private var trailOn = true
-
-    private var touchStartX = 0f
-    private var touchStartY = 0f
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -154,13 +150,7 @@ class GameView @JvmOverloads constructor(
         if (!valid) return
 
         ndir = newDir
-        if (isGameOver) {
-            startNewMatch(autoBegin = true)
-            return
-        }
-        if (waiting || paused) {
-            resumeMatch()
-        }
+        invalidate()
     }
 
     fun togglePauseMatch() {
@@ -206,27 +196,7 @@ class GameView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                touchStartX = event.x
-                touchStartY = event.y
-                return true
-            }
-            MotionEvent.ACTION_UP -> {
-                val dx = event.x - touchStartX
-                val dy = event.y - touchStartY
-                val threshold = 32f
-                if (abs(dx) < threshold && abs(dy) < threshold) {
-                    onBoardTap?.invoke()
-                } else if (abs(dx) > abs(dy)) {
-                    steer(if (dx > 0) Direction.RIGHT else Direction.LEFT)
-                } else {
-                    steer(if (dy > 0) Direction.DOWN else Direction.UP)
-                }
-                return true
-            }
-        }
-        return super.onTouchEvent(event)
+        return false
     }
 
     private fun resetBoardState(startWaiting: Boolean) {
@@ -411,7 +381,7 @@ class GameView @JvmOverloads constructor(
             drawOverlay(
                 canvas,
                 title = lvlCfg.name.uppercase(),
-                subtitle = "PRESS ARROW OR SWIPE TO START",
+                subtitle = "PRESS OK OR PLAY TO START",
                 accentColor = Color.parseColor("#00ff88")
             )
             return
@@ -421,7 +391,7 @@ class GameView @JvmOverloads constructor(
             drawOverlay(
                 canvas,
                 title = "PAUSED - ${GameData.GAME_NAME.uppercase()}",
-                subtitle = "PRESS OK OR ARROW TO RESUME",
+                subtitle = "PRESS OK TO RESUME",
                 accentColor = Color.CYAN
             )
             return
