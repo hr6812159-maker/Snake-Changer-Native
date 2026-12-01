@@ -43,7 +43,11 @@ class AdManager(private val activity: Activity) {
     fun triggerTopBannerAd() {
         if (isDestroyed || activity.isFinishing || hasTriggeredTopAd) return
         hasTriggeredTopAd = true
-        val rootGroup: ViewGroup? = activity.findViewById(android.R.id.content) ?: return
+        val rootGroup: ViewGroup? = activity.findViewById(android.R.id.content)
+        if (rootGroup == null) {
+            hasTriggeredTopAd = false
+            return
+        }
         try {
             val adView = AdView(activity).apply {
                 setAdSize(AdSize.BANNER)
