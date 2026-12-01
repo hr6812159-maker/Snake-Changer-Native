@@ -985,36 +985,36 @@ class MainActivity : AppCompatActivity() {
                 ).apply { cornerRadius = dp(24).toFloat() }
             }
 
+            fun startWheelSpin() {
+                resultText.text = "Spinning..."
+                val reward = GameData.spinRewards[Random.nextInt(GameData.spinRewards.size)]
+                val startAngle = wheelView.angleDeg % 360f
+                val targetAngle = startAngle + 1440f + Random.nextInt(360).toFloat()
+                wheelAnimator?.cancel()
+                wheelAnimator = ValueAnimator.ofFloat(startAngle, targetAngle).apply {
+                    duration = 2200L
+                    interpolator = DecelerateInterpolator()
+                    addUpdateListener { anim ->
+                        wheelView.angleDeg = anim.animatedValue as Float
+                        wheelView.invalidate()
+                    }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            updateCoins(coins + reward)
+                            resultText.text = "Won +$reward Coins! Total: $coins"
+                            spinBtn.isEnabled = true
+                        }
+                    })
+                    start()
+                }
+            }
+
             spinBtn.setOnClickListener {
                 spinBtn.isEnabled = false
-                resultText.text = "Checking Ad..."
+                resultText.text = "Preparing Spin..."
                 adManager.showSpinRewardedAd(
-                    onRewardGranted = {
-                        resultText.text = "Spinning..."
-                        val reward = GameData.spinRewards[Random.nextInt(GameData.spinRewards.size)]
-                        val startAngle = wheelView.angleDeg % 360f
-                        val targetAngle = startAngle + 1440f + Random.nextInt(360).toFloat()
-                        wheelAnimator?.cancel()
-                        wheelAnimator = ValueAnimator.ofFloat(startAngle, targetAngle).apply {
-                            duration = 2200L
-                            interpolator = DecelerateInterpolator()
-                            addUpdateListener { anim ->
-                                wheelView.angleDeg = anim.animatedValue as Float
-                                wheelView.invalidate()
-                            }
-                            addListener(object : android.animation.AnimatorListenerAdapter() {
-                                override fun onAnimationEnd(animation: android.animation.Animator) {
-                                    updateCoins(coins + reward)
-                                    resultText.text = "Won +$reward Coins! Total: $coins"
-                                    spinBtn.isEnabled = true
-                                }
-                            })
-                            start()
-                        }
-                    },
-                    onAdNotReadyOrFailed = {
-                        resultText.text = "Current Coins: $coins"
-                        spinBtn.isEnabled = true
+                    onProceedToSpin = {
+                        startWheelSpin()
                     }
                 )
             }
