@@ -45,13 +45,8 @@ object GameData {
     const val BRAND = "SGS"
     const val STUDIO = "Sadia Studio"
     const val DEVELOPER = "HR"
-    const val UPTODOWN_URL = "https://snake-changer.en.uptodown.com/android"
-
-    const val MONETAG_BASE_URL = "https://hr6812159-maker.github.io"
-    const val MONETAG_SCRIPT_SRC = "https://nap5k.com/tag.min.js"
-    const val MONETAG_META_TAG = "2053640a97828312fa739634bf108857"
-    const val BANNER_ZONE_ID = "12205061"
-    const val SPIN_REWARD_ZONE_ID = "12205081"
+    const val RATE_US_URL = "https://sadia-studio.itch.io/snake-changer"
+    const val START_IO_APP_ID = "209188654"
 
     const val START_COINS = 500
     const val FOOD_EARN = 50
