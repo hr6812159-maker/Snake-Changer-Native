@@ -27,8 +27,9 @@ class AdManager(private val activity: Activity) {
 
     init {
         try {
-            // Live ads use false; set true only during local debugging if needed
-            StartAppSDK.init(activity, GameData.START_IO_APP_ID, false)
+            StartAppSDK.initParams(activity.applicationContext, GameData.START_IO_APP_ID)
+                .setReturnAdsEnabled(false)
+                .init()
             StartAppAd.disableSplash()
             if (!isDestroyed && !activity.isFinishing) {
                 preloadSpinRewardedAd()
