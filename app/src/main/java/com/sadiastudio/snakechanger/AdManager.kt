@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.startapp.sdk.ads.banner.Banner
@@ -45,8 +46,8 @@ class AdManager(private val activity: Activity) {
         }
         try {
             val banner = Banner(activity, object : BannerListener {
-                override fun onReceiveAd(banner: android.view.View?) {}
-                override fun onFailedToReceiveAd(banner: android.view.View?) {
+                override fun onReceiveAd(banner: View?) {}
+                override fun onFailedToReceiveAd(banner: View?) {
                     if (!isDestroyed && !activity.isFinishing) {
                         handler.postDelayed({
                             if (!isDestroyed && !activity.isFinishing) {
@@ -55,8 +56,8 @@ class AdManager(private val activity: Activity) {
                         }, 5000)
                     }
                 }
-                override fun onImpression(banner: android.view.View?) {}
-                override fun onClick(banner: android.view.View?) {}
+                override fun onImpression(banner: View?) {}
+                override fun onClick(banner: View?) {}
             }).apply {
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -142,7 +143,7 @@ class AdManager(private val activity: Activity) {
 
         try {
             adToShow.setVideoListener {
-                // Video completed
+                // Rewarded video finished
             }
             val shown = adToShow.showAd(object : AdDisplayListener {
                 override fun adHidden(ad: Ad) {
