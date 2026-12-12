@@ -27,6 +27,7 @@ class AdManager(private val activity: Activity) {
 
     init {
         try {
+            // Live ads use false; set true only during local debugging if needed
             StartAppSDK.init(activity, GameData.START_IO_APP_ID, false)
             StartAppAd.disableSplash()
             if (!isDestroyed && !activity.isFinishing) {
@@ -38,39 +39,52 @@ class AdManager(private val activity: Activity) {
 
     fun triggerTopBannerAd() {
         if (isDestroyed || activity.isFinishing || hasTriggeredTopAd) return
-        hasTriggeredTopAd = true
         val rootGroup: ViewGroup? = activity.findViewById(android.R.id.content)
-        if (rootGroup == null) {
-            hasTriggeredTopAd = false
-            return
-        }
+        if (rootGroup == null) return
+
+        hasTriggeredTopAd = true
         try {
             val banner = Banner(activity, object : BannerListener {
-                override fun onReceiveAd(banner: View?) {}
-                override fun onFailedToReceiveAd(banner: View?) {
+                override fun onReceiveAd(bannerView: View?) {
+                    try {
+                        bannerView?.visibility = View.VISIBLE
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                override fun onFailedToReceiveAd(bannerView: View?) {
                     if (!isDestroyed && !activity.isFinishing) {
                         handler.postDelayed({
                             if (!isDestroyed && !activity.isFinishing) {
-                                try { topBannerView?.loadAd() } catch (_: Throwable) {}
+                                try {
+                                    topBannerView?.loadAd()
+                                } catch (_: Throwable) {
+                                }
                             }
-                        }, 5000)
+                        }, 6000)
                     }
                 }
-                override fun onImpression(banner: View?) {}
-                override fun onClick(banner: View?) {}
+
+                override fun onImpression(bannerView: View?) {}
+                override fun onClick(bannerView: View?) {}
             }).apply {
                 layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 ).apply {
                     topMargin = dp(2)
                 }
             }
+
             topBannerView = banner
             rootGroup.addView(banner)
-            banner.loadAd()
+            try {
+                banner.loadAd()
+            } catch (_: Throwable) {
+            }
         } catch (_: Throwable) {
+            hasTriggeredTopAd = false
         }
     }
 
@@ -98,7 +112,7 @@ class AdManager(private val activity: Activity) {
                     if (!isDestroyed && !activity.isFinishing) {
                         handler.postDelayed({
                             preloadSpinRewardedAd()
-                        }, 4000)
+                        }, 5000)
                     }
                 }
             })
@@ -149,6 +163,7 @@ class AdManager(private val activity: Activity) {
                 override fun adHidden(ad: Ad) {
                     proceedOnce()
                 }
+
                 override fun adDisplayed(ad: Ad) {}
                 override fun adClicked(ad: Ad) {}
                 override fun adNotDisplayed(ad: Ad) {
@@ -164,11 +179,17 @@ class AdManager(private val activity: Activity) {
     }
 
     fun onResume() {
-        try { topBannerView?.showBanner() } catch (_: Throwable) {}
+        try {
+            topBannerView?.showBanner()
+        } catch (_: Throwable) {
+        }
     }
 
     fun onPause() {
-        try { topBannerView?.hideBanner() } catch (_: Throwable) {}
+        try {
+            topBannerView?.hideBanner()
+        } catch (_: Throwable) {
+        }
     }
 
     fun onDestroy() {
