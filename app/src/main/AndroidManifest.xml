@@ -14,10 +14,6 @@
         android:theme="@style/Theme.AppCompat.NoActionBar"
         android:usesCleartextTraffic="true">
 
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-1979345767950579~1681314370" />
-
         <activity
             android:name=".MainActivity"
             android:exported="true"
