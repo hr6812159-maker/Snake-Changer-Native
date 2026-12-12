@@ -10,12 +10,12 @@ def releaseKeyPassword = project.findProperty("SGS_KEY_PASSWORD") ?: System.gete
 
 android {
     namespace "com.sadiastudio.snakechanger"
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.sadiastudio.snakechanger"
         minSdk 24
-        targetSdk 34
+        targetSdk 36
         versionCode 3
         versionName "1.3.0"
     }
