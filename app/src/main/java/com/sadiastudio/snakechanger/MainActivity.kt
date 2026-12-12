@@ -732,7 +732,7 @@ class MainActivity : AppCompatActivity() {
                 background = makeBoxDrawable("#ffeb3b", "#ffeb3b", 20f, 0)
                 setOnClickListener {
                     try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GameData.UPTODOWN_URL)))
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GameData.RATE_US_URL)))
                     } catch (_: Exception) {
                     }
                     if (!prefs.getBoolean("rated", false)) {
@@ -807,7 +807,7 @@ class MainActivity : AppCompatActivity() {
                     "• Studio: ${GameData.STUDIO} | Developer: ${GameData.DEVELOPER}",
                     "• Age Rating: Everyone (3+)",
                     "• Local Storage: Coins, scores, levels, and settings stay saved on your device.",
-                    "• Ads: Banner and rewarded ads are served via Google AdMob.",
+                    "• Ads: Banner and rewarded ads are served via Start.io.",
                     "• Permissions: Internet & network access are used for ads and updates, and vibrate/notifications are only for gameplay feedback."
                 ),
                 borderHex = "#00ff88",
