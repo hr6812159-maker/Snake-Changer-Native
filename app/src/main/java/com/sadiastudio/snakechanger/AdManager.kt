@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.Toast
 import com.startapp.sdk.ads.banner.Banner
 import com.startapp.sdk.ads.banner.BannerListener
 import com.startapp.sdk.adsbase.Ad
@@ -36,6 +37,7 @@ class AdManager(private val activity: Activity) {
                     handler.post {
                         if (isDestroyed || activity.isFinishing) return@post
                         isSdkReady = true
+                        Toast.makeText(activity, "SDK READY OK", Toast.LENGTH_LONG).show()
                         if (pendingTopBannerRequest) {
                             pendingTopBannerRequest = false
                             createAndLoadTopBanner()
@@ -48,7 +50,8 @@ class AdManager(private val activity: Activity) {
                 }
                 .init()
             StartAppAd.disableSplash()
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            Toast.makeText(activity, "SDK FAIL: " + e.message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -56,7 +59,6 @@ class AdManager(private val activity: Activity) {
         if (isDestroyed || activity.isFinishing || hasTriggeredTopAd) return
         val rootGroup: ViewGroup? = activity.findViewById(android.R.id.content)
         if (rootGroup == null) return
-
         hasTriggeredTopAd = true
         if (!isSdkReady) {
             pendingTopBannerRequest = true
@@ -72,7 +74,6 @@ class AdManager(private val activity: Activity) {
             hasTriggeredTopAd = false
             return
         }
-
         try {
             val banner = Banner(activity, object : BannerListener {
                 override fun onReceiveAd(bannerView: View?) {
@@ -81,7 +82,6 @@ class AdManager(private val activity: Activity) {
                     } catch (_: Throwable) {
                     }
                 }
-
                 override fun onFailedToReceiveAd(bannerView: View?) {
                     if (!isDestroyed && !activity.isFinishing) {
                         handler.postDelayed({
@@ -94,7 +94,6 @@ class AdManager(private val activity: Activity) {
                         }, 6000)
                     }
                 }
-
                 override fun onImpression(bannerView: View?) {}
                 override fun onClick(bannerView: View?) {}
             }).apply {
@@ -106,7 +105,6 @@ class AdManager(private val activity: Activity) {
                     topMargin = dp(2)
                 }
             }
-
             topBannerView = banner
             rootGroup.addView(banner)
             try {
@@ -143,7 +141,6 @@ class AdManager(private val activity: Activity) {
                     rewardedAd = ad
                     isRewardedReady = true
                 }
-
                 override fun onFailedToReceiveAd(adObj: Ad?) {
                     isLoadingRewarded = false
                     rewardedAd = null
@@ -169,7 +166,6 @@ class AdManager(private val activity: Activity) {
             onProceedToSpin()
             return
         }
-
         val adToShow = rewardedAd
         if (adToShow == null || !isRewardedReady) {
             preloadSpinRewardedAd()
@@ -180,11 +176,9 @@ class AdManager(private val activity: Activity) {
             }
             return
         }
-
         rewardedAd = null
         isRewardedReady = false
         var proceeded = false
-
         fun proceedOnce() {
             if (proceeded) return
             proceeded = true
@@ -195,16 +189,13 @@ class AdManager(private val activity: Activity) {
                 }
             }
         }
-
         try {
             adToShow.setVideoListener {
-                // Rewarded video finished
             }
             val shown = adToShow.showAd(object : AdDisplayListener {
                 override fun adHidden(ad: Ad) {
                     proceedOnce()
                 }
-
                 override fun adDisplayed(ad: Ad) {}
                 override fun adClicked(ad: Ad) {}
                 override fun adNotDisplayed(ad: Ad) {
