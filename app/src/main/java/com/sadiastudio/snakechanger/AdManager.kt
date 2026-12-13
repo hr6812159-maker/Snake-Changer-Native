@@ -24,16 +24,30 @@ class AdManager(private val activity: Activity) {
     private var isLoadingRewarded = false
     private var isDestroyed = false
     private var hasTriggeredTopAd = false
+    private var isSdkReady = false
+    private var pendingTopBannerRequest = false
+    private var pendingRewardedPreload = false
 
     init {
         try {
             StartAppSDK.initParams(activity.applicationContext, GameData.START_IO_APP_ID)
                 .setReturnAdsEnabled(false)
+                .setCallback {
+                    handler.post {
+                        if (isDestroyed || activity.isFinishing) return@post
+                        isSdkReady = true
+                        if (pendingTopBannerRequest) {
+                            pendingTopBannerRequest = false
+                            createAndLoadTopBanner()
+                        }
+                        if (pendingRewardedPreload || (!isRewardedReady && !isLoadingRewarded)) {
+                            pendingRewardedPreload = false
+                            loadRewardedInternal()
+                        }
+                    }
+                }
                 .init()
             StartAppAd.disableSplash()
-            if (!isDestroyed && !activity.isFinishing) {
-                preloadSpinRewardedAd()
-            }
         } catch (_: Throwable) {
         }
     }
@@ -44,6 +58,21 @@ class AdManager(private val activity: Activity) {
         if (rootGroup == null) return
 
         hasTriggeredTopAd = true
+        if (!isSdkReady) {
+            pendingTopBannerRequest = true
+            return
+        }
+        createAndLoadTopBanner()
+    }
+
+    private fun createAndLoadTopBanner() {
+        if (isDestroyed || activity.isFinishing) return
+        val rootGroup: ViewGroup? = activity.findViewById(android.R.id.content)
+        if (rootGroup == null) {
+            hasTriggeredTopAd = false
+            return
+        }
+
         try {
             val banner = Banner(activity, object : BannerListener {
                 override fun onReceiveAd(bannerView: View?) {
@@ -56,7 +85,7 @@ class AdManager(private val activity: Activity) {
                 override fun onFailedToReceiveAd(bannerView: View?) {
                     if (!isDestroyed && !activity.isFinishing) {
                         handler.postDelayed({
-                            if (!isDestroyed && !activity.isFinishing) {
+                            if (!isDestroyed && !activity.isFinishing && isSdkReady) {
                                 try {
                                     topBannerView?.loadAd()
                                 } catch (_: Throwable) {
@@ -91,6 +120,15 @@ class AdManager(private val activity: Activity) {
 
     fun preloadSpinRewardedAd() {
         if (isDestroyed || activity.isFinishing || isLoadingRewarded || isRewardedReady) return
+        if (!isSdkReady) {
+            pendingRewardedPreload = true
+            return
+        }
+        loadRewardedInternal()
+    }
+
+    private fun loadRewardedInternal() {
+        if (isDestroyed || activity.isFinishing || isLoadingRewarded || isRewardedReady) return
         isLoadingRewarded = true
         try {
             val ad = StartAppAd(activity)
@@ -112,7 +150,9 @@ class AdManager(private val activity: Activity) {
                     isRewardedReady = false
                     if (!isDestroyed && !activity.isFinishing) {
                         handler.postDelayed({
-                            preloadSpinRewardedAd()
+                            if (!isDestroyed && !activity.isFinishing && isSdkReady) {
+                                loadRewardedInternal()
+                            }
                         }, 5000)
                     }
                 }
@@ -195,6 +235,8 @@ class AdManager(private val activity: Activity) {
 
     fun onDestroy() {
         isDestroyed = true
+        pendingTopBannerRequest = false
+        pendingRewardedPreload = false
         handler.removeCallbacksAndMessages(null)
         topBannerView = null
         rewardedAd = null
