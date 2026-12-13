@@ -77,12 +77,14 @@ class AdManager(private val activity: Activity) {
         try {
             val banner = Banner(activity, object : BannerListener {
                 override fun onReceiveAd(bannerView: View?) {
+                    Toast.makeText(activity, "BANNER ASCE", Toast.LENGTH_LONG).show()
                     try {
                         bannerView?.visibility = View.VISIBLE
                     } catch (_: Throwable) {
                     }
                 }
                 override fun onFailedToReceiveAd(bannerView: View?) {
+                    Toast.makeText(activity, "BANNER FAIL", Toast.LENGTH_LONG).show()
                     if (!isDestroyed && !activity.isFinishing) {
                         handler.postDelayed({
                             if (!isDestroyed && !activity.isFinishing && isSdkReady) {
