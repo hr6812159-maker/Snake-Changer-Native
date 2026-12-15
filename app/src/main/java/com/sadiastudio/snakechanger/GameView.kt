@@ -115,6 +115,9 @@ class GameView @JvmOverloads constructor(
         textPaint.textAlign = Paint.Align.CENTER
     }
 
+    private fun sinF(x: Float): Float = sin(x.toDouble()).toFloat()
+    private fun cosF(x: Float): Float = cos(x.toDouble()).toFloat()
+
     fun configureSession(
         level: Int,
         realWorld: Boolean,
@@ -697,7 +700,7 @@ class GameView @JvmOverloads constructor(
 
         val fcx = left + (food.x + 0.5f) * cellSize
         val fcy = top + (food.y + 0.5f) * cellSize
-        val pulse = 1f + 0.12f * sin(animPhase * 0.8f)
+        val pulse = 1f + 0.12f * sinF(animPhase * 0.8f)
         paint.style = Paint.Style.FILL
         paint.color = Color.parseColor(sp.foodHex)
         canvas.drawCircle(fcx, fcy, cellSize * 0.35f * pulse, paint)
@@ -735,10 +738,10 @@ class GameView @JvmOverloads constructor(
             val seg = snake[i]
             val prev = snake[i - 1]
             val ang = atan2Wrap(seg.y - prev.y, seg.x - prev.x)
-            val wave = sin(animPhase - i * 0.65f) * (cellSize * 0.07f)
+            val wave = sinF(animPhase - i * 0.65f) * (cellSize * 0.07f)
 
-            val cx = left + (seg.x + 0.5f) * cellSize - sin(ang) * wave
-            val cy = top + (seg.y + 0.5f) * cellSize + cos(ang) * wave
+            val cx = left + (seg.x + 0.5f) * cellSize - sinF(ang) * wave
+            val cy = top + (seg.y + 0.5f) * cellSize + cosF(ang) * wave
 
             val ratio = 1f - (i.toFloat() / max(1, snake.size).toFloat())
             var rad = baseThick * (0.30f + 0.70f * ratio)
@@ -751,7 +754,7 @@ class GameView @JvmOverloads constructor(
             canvas.rotate((ang * 180.0 / PI).toFloat())
 
             if (sp.tailType == "rattle" && i >= snake.size - 2) {
-                val vib = (if (i % 2 == 0) 1f else -1f) * sin(animPhase * 4f) * 2.5f
+                val vib = (if (i % 2 == 0) 1f else -1f) * sinF(animPhase * 4f) * 2.5f
                 paint.style = Paint.Style.FILL
                 paint.color = Color.parseColor("#fde047")
                 canvas.drawOval(-rad * 0.6f, -rad * 0.45f + vib, rad * 0.6f, rad * 0.45f + vib, paint)
@@ -811,7 +814,7 @@ class GameView @JvmOverloads constructor(
         canvas.translate(hcx, hcy)
         canvas.rotate((headAng * 180.0 / PI).toFloat())
 
-        if (sin(animPhase * 0.6f) > 0.2f) {
+        if (sinF(animPhase * 0.6f) > 0.2f) {
             val tLen = baseThick * 0.95f
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2f
@@ -857,7 +860,7 @@ class GameView @JvmOverloads constructor(
         canvas.restore()
     }
 
-    private fun atan2Wrap(dy: Int, dx: Int): Double {
+    private fun atan2Wrap(dy: Int, dx: Int): Float {
         val adjDx = when {
             dx > 1 -> dx - cols
             dx < -1 -> dx + cols
@@ -868,7 +871,7 @@ class GameView @JvmOverloads constructor(
             dy < -1 -> dy + rows
             else -> dy
         }
-        return atan2(adjDy.toDouble(), adjDx.toDouble())
+        return atan2(adjDy.toDouble(), adjDx.toDouble()).toFloat()
     }
 
     private fun playRealSpeciesEatSound(sp: RealSnakeSpeciesCfg) {
