@@ -17,7 +17,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -28,7 +27,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.random.Random
 
 class MainActivity : AppCompatActivity(), GameView.Listener {
@@ -200,7 +198,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
             setBackgroundColor(Color.parseColor("#050811"))
         }
 
-        // Top 50dp banner safe area
         val topBannerGap = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -210,7 +207,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
         }
         mainColumn.addView(topBannerGap)
 
-        // Top action row
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -284,7 +280,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
         topBar.addView(btnRightDrawer)
         mainColumn.addView(topBar)
 
-        // Slim box for Player ID
         tvIdBox = TextView(this).apply {
             text = "ID: $playerId"
             textSize = 11f
@@ -301,7 +296,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
         }
         mainColumn.addView(tvIdBox)
 
-        // Slim row for Speed, Score, and Arena/Level info
         val infoRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -354,7 +348,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
         infoRow.addView(tvArenaBox)
         mainColumn.addView(infoRow)
 
-        // Taller playing area (weight 1f takes maximum height)
         arenaWrapper = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -377,7 +370,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
         arenaWrapper.addView(gameView)
         mainColumn.addView(arenaWrapper)
 
-        // 5-button D-Pad + OK at bottom
         controlGrid = GridLayout(this).apply {
             rowCount = 3
             columnCount = 3
@@ -462,7 +454,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
 
         drawerLayout.addView(mainColumn)
 
-        // Left Drawer
         leftDrawerContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = DrawerLayout.LayoutParams(
@@ -475,7 +466,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
         }
         drawerLayout.addView(leftDrawerContainer)
 
-        // Right Drawer
         rightDrawerContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = DrawerLayout.LayoutParams(
@@ -654,7 +644,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
             openClassicLevelsDialog()
         }
 
-        // Directly below LEVELS LOCK
         addMenuBtn("REAL SNAKE WORLD", "#22c55e") {
             openRealSnakeWorldDialog()
         }
@@ -772,7 +761,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
         rightDrawerContainer.addView(btnInfo)
     }
 
-    // ==================== DIALOGS ====================
     private fun showCustomDialog(titleText: String, accentHex: String, buildBody: (LinearLayout) -> Unit) {
         dismissActiveDialog()
         pauseGameForPanel()
@@ -996,6 +984,17 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
         }
     }
 
+    private fun addShopCategoryHeader(parent: LinearLayout, title: String, colorHex: String) {
+        val tv = TextView(this).apply {
+            text = title
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor(colorHex))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        parent.addView(tv)
+    }
+
     private fun openShopDialog() {
         showCustomDialog("SHOP UNIQUE", "#ff00ff") { body ->
             val hdr = TextView(this).apply {
@@ -1004,14 +1003,15 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(Color.parseColor("#ffbe0b"))
                 gravity = Gravity.CENTER
-                setPadding(0, 0, 0, dp(8))
+                setPadding(0, 0, 0, dp(6))
             }
             body.addView(hdr)
 
+            addShopCategoryHeader(body, "FOOD SHAPE", "#ff3b30")
             GameData.foodItems.forEachIndexed { idx, item ->
                 val owned = prefs.getBoolean("fP_$idx", idx == 0)
                 val eq = foodIdx == idx
-                addShopRow(body, "Food: ${item.name}", item.price, owned, eq, "#ff00ff") {
+                addShopRow(body, item.name, item.price, owned, eq, item.colorHex) {
                     if (owned) {
                         foodIdx = idx
                         prefs.edit().putInt("fEq", idx).apply()
@@ -1020,6 +1020,69 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
                         persistCoins()
                         prefs.edit().putBoolean("fP_$idx", true).putInt("fEq", idx).apply()
                         foodIdx = idx
+                    } else {
+                        openSimpleAlert("LOW COINS", "Need ${item.price} coins.")
+                    }
+                    gameView.updateVisualSettings(soundOn, vibrationOn, trailOn, foodIdx, bodyIdx, fullIdx, headIdx)
+                    openShopDialog()
+                }
+            }
+
+            addShopCategoryHeader(body, "BODY PATTERN", "#00f5d4")
+            GameData.bodyItems.forEachIndexed { idx, item ->
+                val owned = prefs.getBoolean("bP_$idx", idx == 0)
+                val eq = bodyIdx == idx
+                addShopRow(body, item.name, item.price, owned, eq, item.colorHex) {
+                    if (owned) {
+                        bodyIdx = idx
+                        prefs.edit().putInt("bEq", idx).apply()
+                    } else if (coins >= item.price) {
+                        coins -= item.price
+                        persistCoins()
+                        prefs.edit().putBoolean("bP_$idx", true).putInt("bEq", idx).apply()
+                        bodyIdx = idx
+                    } else {
+                        openSimpleAlert("LOW COINS", "Need ${item.price} coins.")
+                    }
+                    gameView.updateVisualSettings(soundOn, vibrationOn, trailOn, foodIdx, bodyIdx, fullIdx, headIdx)
+                    openShopDialog()
+                }
+            }
+
+            addShopCategoryHeader(body, "FULL COMPACT", "#ffbe0b")
+            GameData.fullBodies.forEachIndexed { idx, item ->
+                val owned = prefs.getBoolean("fbP_$idx", idx == 0)
+                val eq = fullIdx == idx
+                addShopRow(body, item.name, item.price, owned, eq, item.dotHex) {
+                    if (owned) {
+                        fullIdx = idx
+                        prefs.edit().putInt("fbEq", idx).apply()
+                    } else if (coins >= item.price) {
+                        coins -= item.price
+                        persistCoins()
+                        prefs.edit().putBoolean("fbP_$idx", true).putInt("fbEq", idx).apply()
+                        fullIdx = idx
+                    } else {
+                        openSimpleAlert("LOW COINS", "Need ${item.price} coins.")
+                    }
+                    gameView.updateVisualSettings(soundOn, vibrationOn, trailOn, foodIdx, bodyIdx, fullIdx, headIdx)
+                    openShopDialog()
+                }
+            }
+
+            addShopCategoryHeader(body, "HEAD CHARACTER", "#00ff88")
+            GameData.heads.forEachIndexed { idx, item ->
+                val owned = prefs.getBoolean("hP_$idx", idx == 0)
+                val eq = headIdx == idx
+                addShopRow(body, "${item.emoji} ${item.name}", item.price, owned, eq, item.colorHex) {
+                    if (owned) {
+                        headIdx = idx
+                        prefs.edit().putInt("hEq", idx).apply()
+                    } else if (coins >= item.price) {
+                        coins -= item.price
+                        persistCoins()
+                        prefs.edit().putBoolean("hP_$idx", true).putInt("hEq", idx).apply()
+                        headIdx = idx
                     } else {
                         openSimpleAlert("LOW COINS", "Need ${item.price} coins.")
                     }
@@ -1176,7 +1239,6 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
         }
     }
 
-    // ==================== GAMEVIEW CALLBACKS ====================
     override fun onScoreChanged(score: Int, best: Int) {
         saveActiveBestScore(best)
         val shownBest = max(best, getActiveBestScore())
