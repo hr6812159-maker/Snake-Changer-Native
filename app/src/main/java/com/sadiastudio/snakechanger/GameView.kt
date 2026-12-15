@@ -19,7 +19,11 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -111,11 +115,6 @@ class GameView @JvmOverloads constructor(
         textPaint.textAlign = Paint.Align.CENTER
     }
 
-    fun setLevelBestScore(best: Int) {
-        bestScore = max(0, best)
-        listener?.onScoreChanged(score, bestScore)
-    }
-
     fun configureSession(
         level: Int,
         realWorld: Boolean,
@@ -132,8 +131,11 @@ class GameView @JvmOverloads constructor(
         realSnakeWorldMode = realWorld
         cols = 10
         rows = if (realWorld) 26 else 20
-        currentLevel = if (realWorld) level.coerceIn(1, GameData.realWorldSpecies.size)
-        else level.coerceIn(1, GameData.levels.size)
+        currentLevel = if (realWorld) {
+            level.coerceIn(1, GameData.realWorldSpecies.size)
+        } else {
+            level.coerceIn(1, GameData.levels.size)
+        }
         coins = max(0, coinsAmount)
         bestScore = max(0, bestForLevel)
         soundOn = sound
@@ -225,8 +227,8 @@ class GameView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val usableW = max(1f, w - 16f)
-        val usableH = max(1f, h - 16f)
+        val usableW = max(1f, w - 12f)
+        val usableH = max(1f, h - 12f)
         cellSize = min(usableW / cols, usableH / rows)
         padX = (w - cellSize * cols) / 2f
         padY = (h - cellSize * rows) / 2f
@@ -304,9 +306,9 @@ class GameView @JvmOverloads constructor(
                     val dx = event.x - touchStartX
                     val dy = event.y - touchStartY
                     val threshold = cellSize * 0.65f
-                    if (kotlin.math.abs(dx) > threshold || kotlin.math.abs(dy) > threshold) {
+                    if (abs(dx) > threshold || abs(dy) > threshold) {
                         swipeTriggered = true
-                        if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                        if (abs(dx) > abs(dy)) {
                             setDirection(if (dx > 0f) 1 else -1, 0)
                         } else {
                             setDirection(0, if (dy > 0f) 1 else -1)
@@ -323,7 +325,7 @@ class GameView @JvmOverloads constructor(
                         val hy = padY + (head.y + 0.5f) * cellSize
                         val dx = event.x - hx
                         val dy = event.y - hy
-                        if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                        if (abs(dx) > abs(dy)) {
                             setDirection(if (dx > 0f) 1 else -1, 0)
                         } else {
                             setDirection(0, if (dy > 0f) 1 else -1)
@@ -376,7 +378,6 @@ class GameView @JvmOverloads constructor(
         var ny = head.y + dirY
 
         if (realSnakeWorldMode) {
-            // Nokia-style wrap-around walls: no wall death
             if (nx < 0) nx = cols - 1 else if (nx >= cols) nx = 0
             if (ny < 0) ny = rows - 1 else if (ny >= rows) ny = 0
         } else {
@@ -525,7 +526,13 @@ class GameView @JvmOverloads constructor(
         if (width <= 0 || height <= 0) return
 
         if (realSnakeWorldMode) {
+            if (!isPaused && !isGameOver && !isDestroyed) {
+                animPhase += 0.14f
+            }
             drawRealSnakeWorld(canvas)
+            if (!isPaused && !isGameOver && !isDestroyed) {
+                postInvalidateOnAnimation()
+            }
         } else {
             drawClassicWorld(canvas)
         }
@@ -656,7 +663,6 @@ class GameView @JvmOverloads constructor(
         val right = padX + cols * cellSize
         val bottom = padY + rows * cellSize
 
-        // Subtle arena grid
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1f
         paint.color = Color.parseColor(sp.arenaGridHex)
@@ -671,13 +677,11 @@ class GameView @JvmOverloads constructor(
         }
         paint.alpha = 255
 
-        // Level-matched border (wrap-around portal style)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = max(3f, cellSize * 0.09f)
         paint.color = Color.parseColor(sp.borderHex)
         canvas.drawRect(left, top, right, bottom, paint)
 
-        // Trail
         if (trailOn) {
             paint.style = Paint.Style.FILL
             paint.color = Color.parseColor(sp.trailHex)
@@ -691,7 +695,6 @@ class GameView @JvmOverloads constructor(
             paint.alpha = 255
         }
 
-        // Level-matched Food Coin
         val fcx = left + (food.x + 0.5f) * cellSize
         val fcy = top + (food.y + 0.5f) * cellSize
         val pulse = 1f + 0.12f * sin(animPhase * 0.8f)
@@ -707,7 +710,6 @@ class GameView @JvmOverloads constructor(
         textPaint.isFakeBoldText = true
         canvas.drawText("$", fcx, fcy + cellSize * 0.10f, textPaint)
 
-        // Level-matched Power (SGS) Coin
         specialCoin?.let { sc ->
             val scx = left + (sc.x + 0.5f) * cellSize
             val scy = top + (sc.y + 0.5f) * cellSize
@@ -728,7 +730,6 @@ class GameView @JvmOverloads constructor(
 
         val baseThick = (sp.thickDp * resources.displayMetrics.density).coerceAtMost(cellSize * 0.48f)
 
-        // Draw from Tail to Neck with natural slither wave
         for (i in snake.indices.reversed()) {
             if (i == 0) continue
             val seg = snake[i]
@@ -801,17 +802,15 @@ class GameView @JvmOverloads constructor(
             canvas.restore()
         }
 
-        // Draw Authentic Head
         val hSeg = snake.first()
         val hcx = left + (hSeg.x + 0.5f) * cellSize
         val hcy = top + (hSeg.y + 0.5f) * cellSize
-        val headAng = kotlin.math.atan2(dirY.toDouble(), dirX.toDouble()).toFloat()
+        val headAng = atan2(dirY.toDouble(), dirX.toDouble()).toFloat()
 
         canvas.save()
         canvas.translate(hcx, hcy)
         canvas.rotate((headAng * 180.0 / PI).toFloat())
 
-        // Forked tongue flick
         if (sin(animPhase * 0.6f) > 0.2f) {
             val tLen = baseThick * 0.95f
             paint.style = Paint.Style.STROKE
@@ -844,7 +843,6 @@ class GameView @JvmOverloads constructor(
             canvas.drawOval(-baseThick * 0.9f, -baseThick * 0.92f, baseThick * 1.1f, baseThick * 0.92f, paint)
         }
 
-        // Eyes with slit pupils
         val eyeY = baseThick * 0.45f
         val eyeX = baseThick * 0.25f
         paint.style = Paint.Style.FILL
@@ -870,7 +868,7 @@ class GameView @JvmOverloads constructor(
             dy < -1 -> dy + rows
             else -> dy
         }
-        return kotlin.math.atan2(adjDy.toDouble(), adjDx.toDouble())
+        return atan2(adjDy.toDouble(), adjDx.toDouble())
     }
 
     private fun playRealSpeciesEatSound(sp: RealSnakeSpeciesCfg) {
@@ -901,8 +899,8 @@ class GameView @JvmOverloads constructor(
                     val phase = 2.0 * PI * freq * t
                     val raw = when (wave) {
                         "square" -> if (sin(phase) >= 0.0) 1.0 else -1.0
-                        "triangle" -> 2.0 / PI * kotlin.math.asin(sin(phase))
-                        "sawtooth" -> 2.0 * ((freq * t) - kotlin.math.floor(0.5 + freq * t))
+                        "triangle" -> 2.0 / PI * asin(sin(phase))
+                        "sawtooth" -> 2.0 * ((freq * t) - floor(0.5 + freq * t))
                         else -> sin(phase)
                     }
                     val env = 1.0 - (i.toDouble() / count.toDouble())
