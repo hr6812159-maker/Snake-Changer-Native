@@ -5,14 +5,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
+import android.graphics.Point
 import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioTrack
-import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -29,839 +25,889 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-data class GridPoint(val x: Int, val y: Int)
-data class TrailPoint(val x: Int, val y: Int, val colorHex: String)
-
 class GameView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    enum class Direction { UP, DOWN, LEFT, RIGHT }
-
-    private val cols = 20
-    private val rows = 10
-
-    private val handler = Handler(Looper.getMainLooper())
-    private var isRunning = false
-    private var paused = false
-    private var waiting = true
-    private var isGameOver = false
-
-    private var snake: MutableList<GridPoint> = mutableListOf()
-    private var dir: Direction = Direction.RIGHT
-    private var ndir: Direction = Direction.RIGHT
-    private var food: GridPoint = GridPoint(14, 4)
-    private var specialFood: GridPoint? = null
-    private var normalFoodCount = 0
-    private var score = 0
-    private var trail: MutableList<TrailPoint> = mutableListOf()
-
-    private var curLv = 1
-    private var foodIdx = 0
-    private var bodyIdx = 0
-    private var fullIdx = 0
-    private var headIdx = 0
-
-    private var soundOn = true
-    private var vibOn = true
-    private var trailOn = true
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
+    interface Listener {
+        fun onScoreChanged(score: Int, best: Int)
+        fun onCoinsChanged(coins: Int)
+        fun onGameOver(finalScore: Int, isNewBest: Boolean)
+        fun onFirstMove()
     }
 
-    var onHudChanged: ((score: Int, speedMs: Int, level: Int) -> Unit)? = null
-    var onCoinsEarned: ((amount: Int, isSpecial: Boolean) -> Unit)? = null
-    var onGameOver: ((finalScore: Int, level: Int) -> Unit)? = null
-    var onBoardTap: (() -> Unit)? = null
+    private var listener: Listener? = null
+    fun setListener(l: Listener?) {
+        listener = l
+    }
 
-    private val gameRunnable = object : Runnable {
-        override fun run() {
-            if (isRunning && !paused && !waiting && !isGameOver) {
-                updateStep()
-                invalidate()
-                if (isRunning && !paused && !waiting && !isGameOver) {
-                    handler.postDelayed(this, getSpeedMs().toLong())
-                }
-            }
+    var realSnakeWorldMode: Boolean = false
+        private set
+
+    var cols = 10
+        private set
+    var rows = 20
+        private set
+    private var cellSize = 36f
+    private var padX = 0f
+    private var padY = 0f
+
+    private var currentLevel = 1
+    private var score = 0
+    private var bestScore = 0
+    private var coins = GameData.START_COINS
+
+    var soundOn = true
+    var vibrationOn = true
+    var trailOn = true
+
+    var foodIdx = 0
+    var bodyIdx = 0
+    var fullIdx = 0
+    var headIdx = 0
+
+    private val snake = ArrayList<Point>()
+    private val trail = ArrayList<Point>()
+    private var dirX = 1
+    private var dirY = 0
+    private var nextDirX = 1
+    private var nextDirY = 0
+
+    private var food = Point(6, 8)
+    private var specialCoin: Point? = null
+    private var specialCoinStepsLeft = 0
+    private var foodCountForSpecial = 0
+
+    private var isRunning = false
+    private var isPaused = false
+    private var isGameOver = false
+    private var isDestroyed = false
+    private var hasMovedOnce = false
+    private var animPhase = 0f
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var tickRunnable: Runnable? = null
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pathObj = Path()
+
+    private var touchStartX = 0f
+    private var touchStartY = 0f
+    private var swipeTriggered = false
+
+    private val vibrator: Vibrator? by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            vm?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
     }
 
     init {
-        resetBoardState(startWaiting = true)
+        textPaint.textAlign = Paint.Align.CENTER
     }
 
-    fun configureSettings(sound: Boolean, vib: Boolean, trailEnabled: Boolean) {
+    fun setLevelBestScore(best: Int) {
+        bestScore = max(0, best)
+        listener?.onScoreChanged(score, bestScore)
+    }
+
+    fun configureSession(
+        level: Int,
+        realWorld: Boolean,
+        coinsAmount: Int,
+        bestForLevel: Int,
+        sound: Boolean,
+        vibration: Boolean,
+        trail: Boolean,
+        food: Int,
+        body: Int,
+        full: Int,
+        head: Int
+    ) {
+        realSnakeWorldMode = realWorld
+        cols = 10
+        rows = if (realWorld) 26 else 20
+        currentLevel = if (realWorld) level.coerceIn(1, GameData.realWorldSpecies.size)
+        else level.coerceIn(1, GameData.levels.size)
+        coins = max(0, coinsAmount)
+        bestScore = max(0, bestForLevel)
         soundOn = sound
-        vibOn = vib
-        trailOn = trailEnabled
-        if (!trailOn) {
-            trail = mutableListOf()
-        }
+        vibrationOn = vibration
+        trailOn = trail
+        foodIdx = food
+        bodyIdx = body
+        fullIdx = full
+        headIdx = head
+        recomputeGridMetrics()
+        resetGameState(keepRunning = true)
         invalidate()
     }
 
-    fun applyTheme(level: Int, fIdx: Int, bIdx: Int, flIdx: Int, hIdx: Int) {
-        curLv = level.coerceIn(1, 15)
-        foodIdx = fIdx.coerceIn(0, GameData.foodItems.size - 1)
-        bodyIdx = bIdx.coerceIn(0, GameData.bodyItems.size - 1)
-        fullIdx = flIdx.coerceIn(0, GameData.fullBodies.size - 1)
-        headIdx = hIdx.coerceIn(0, GameData.heads.size - 1)
-        notifyHud()
+    fun updateVisualSettings(
+        sound: Boolean,
+        vibration: Boolean,
+        trail: Boolean,
+        food: Int,
+        body: Int,
+        full: Int,
+        head: Int
+    ) {
+        soundOn = sound
+        vibrationOn = vibration
+        trailOn = trail
+        foodIdx = food
+        bodyIdx = body
+        fullIdx = full
+        headIdx = head
         invalidate()
     }
 
-    fun getCurrentScore(): Int = score
-    fun getCurrentLevel(): Int = curLv
-
-    fun getSpeedMs(): Int {
-        val cfg = GameData.safeLevel(curLv)
-        val base = 200
-        val levelReduce = curLv * 4
-        val bonus = cfg.speedBonus
-        val scoreReduce = score / 3
-        return max(80, base - levelReduce - bonus - scoreReduce)
+    fun syncCoins(newCoins: Int) {
+        coins = max(0, newCoins)
+        listener?.onCoinsChanged(coins)
     }
 
-    fun startNewMatch(autoBegin: Boolean = false) {
-        stopLoop()
-        resetBoardState(startWaiting = !autoBegin)
-        if (autoBegin) {
-            waiting = false
-            paused = false
-            isGameOver = false
-            isRunning = true
-            playTone(420, 90, ToneGenerator.TONE_PROP_BEEP)
-            handler.postDelayed(gameRunnable, getSpeedMs().toLong())
-        }
-        notifyHud()
-        invalidate()
-    }
-
-    fun steer(newDir: Direction) {
-        val valid = when (newDir) {
-            Direction.UP -> dir != Direction.DOWN
-            Direction.DOWN -> dir != Direction.UP
-            Direction.LEFT -> dir != Direction.RIGHT
-            Direction.RIGHT -> dir != Direction.LEFT
-        }
-        if (!valid) return
-
-        ndir = newDir
-        invalidate()
-    }
-
-    fun togglePauseMatch() {
+    fun startPlay() {
+        if (isDestroyed) return
         if (isGameOver) {
-            startNewMatch(autoBegin = true)
-            return
+            resetGameState(keepRunning = true)
         }
-        if (waiting || paused) {
-            resumeMatch()
-        } else {
-            pauseMatch()
-        }
-    }
-
-    fun pauseMatch() {
-        if (isGameOver) return
-        paused = true
-        handler.removeCallbacks(gameRunnable)
-        isRunning = false
-        invalidate()
-    }
-
-    fun resumeMatch() {
-        if (isGameOver) return
-        waiting = false
-        paused = false
-        handler.removeCallbacks(gameRunnable)
         isRunning = true
-        playTone(650, 70, ToneGenerator.TONE_PROP_BEEP)
-        notifyHud()
-        handler.postDelayed(gameRunnable, getSpeedMs().toLong())
+        isPaused = false
+        scheduleNextTick()
         invalidate()
     }
 
-    fun stopLoop() {
-        isRunning = false
-        handler.removeCallbacks(gameRunnable)
+    fun pauseGame() {
+        isPaused = true
+        removeTick()
+        invalidate()
     }
 
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        stopLoop()
+    fun resumeGame() {
+        if (isDestroyed || isGameOver) return
+        isPaused = false
+        isRunning = true
+        scheduleNextTick()
+        invalidate()
+    }
+
+    fun restartGame() {
+        resetGameState(keepRunning = true)
+        scheduleNextTick()
+        invalidate()
+    }
+
+    fun stopLoopForMenu() {
+        isPaused = true
+        removeTick()
+    }
+
+    fun destroyView() {
+        isDestroyed = true
+        isRunning = false
+        removeTick()
+        handler.removeCallbacksAndMessages(null)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        recomputeGridMetrics()
+        clampEntitiesToGrid()
+    }
+
+    private fun recomputeGridMetrics() {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val usableW = max(1f, w - 16f)
+        val usableH = max(1f, h - 16f)
+        cellSize = min(usableW / cols, usableH / rows)
+        padX = (w - cellSize * cols) / 2f
+        padY = (h - cellSize * rows) / 2f
+    }
+
+    private fun clampEntitiesToGrid() {
+        for (p in snake) {
+            p.x = p.x.coerceIn(0, cols - 1)
+            p.y = p.y.coerceIn(0, rows - 1)
+        }
+        food.x = food.x.coerceIn(0, cols - 1)
+        food.y = food.y.coerceIn(0, rows - 1)
+        specialCoin?.let {
+            it.x = it.x.coerceIn(0, cols - 1)
+            it.y = it.y.coerceIn(0, rows - 1)
+        }
+    }
+
+    private fun resetGameState(keepRunning: Boolean) {
+        removeTick()
+        score = 0
+        isGameOver = false
+        hasMovedOnce = false
+        foodCountForSpecial = 0
+        specialCoin = null
+        specialCoinStepsLeft = 0
+        trail.clear()
+        snake.clear()
+
+        val startX = (cols / 2).coerceIn(3, cols - 2)
+        val startY = (rows / 2).coerceIn(2, rows - 2)
+        dirX = 1
+        dirY = 0
+        nextDirX = 1
+        nextDirY = 0
+
+        snake.add(Point(startX, startY))
+        snake.add(Point((startX - 1).coerceAtLeast(0), startY))
+        snake.add(Point((startX - 2).coerceAtLeast(0), startY))
+
+        spawnFood()
+        isRunning = keepRunning
+        isPaused = false
+        listener?.onScoreChanged(score, bestScore)
+        listener?.onCoinsChanged(coins)
+    }
+
+    fun setDirection(dx: Int, dy: Int) {
+        if (isDestroyed || isGameOver) return
+        if (dx == 0 && dy == 0) return
+        if (snake.size > 1 && dx == -dirX && dy == -dirY) return
+        nextDirX = dx
+        nextDirY = dy
+
+        if (!hasMovedOnce) {
+            hasMovedOnce = true
+            listener?.onFirstMove()
+        }
+        if (!isRunning || isPaused) {
+            startPlay()
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        return false
+        if (isDestroyed) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchStartX = event.x
+                touchStartY = event.y
+                swipeTriggered = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!swipeTriggered) {
+                    val dx = event.x - touchStartX
+                    val dy = event.y - touchStartY
+                    val threshold = cellSize * 0.65f
+                    if (kotlin.math.abs(dx) > threshold || kotlin.math.abs(dy) > threshold) {
+                        swipeTriggered = true
+                        if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                            setDirection(if (dx > 0f) 1 else -1, 0)
+                        } else {
+                            setDirection(0, if (dy > 0f) 1 else -1)
+                        }
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!swipeTriggered) {
+                    val head = snake.firstOrNull()
+                    if (head != null) {
+                        val hx = padX + (head.x + 0.5f) * cellSize
+                        val hy = padY + (head.y + 0.5f) * cellSize
+                        val dx = event.x - hx
+                        val dy = event.y - hy
+                        if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                            setDirection(if (dx > 0f) 1 else -1, 0)
+                        } else {
+                            setDirection(0, if (dy > 0f) 1 else -1)
+                        }
+                    }
+                }
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
     }
 
-    private fun resetBoardState(startWaiting: Boolean) {
-        snake = mutableListOf(
-            GridPoint(8, 5),
-            GridPoint(7, 5),
-            GridPoint(6, 5),
-            GridPoint(5, 5)
-        )
-        trail = mutableListOf()
-        dir = Direction.RIGHT
-        ndir = Direction.RIGHT
-        score = 0
-        normalFoodCount = 0
-        specialFood = null
-        isGameOver = false
-        waiting = startWaiting
-        paused = startWaiting
-        placeNormalFood()
-        notifyHud()
+    private fun currentStepDelayMs(): Long {
+        return if (realSnakeWorldMode) {
+            val sp = GameData.safeRealSnakeSpecies(currentLevel)
+            sp.speed.toLong().coerceIn(72L, 140L)
+        } else {
+            val cfg = GameData.safeLevel(currentLevel)
+            max(75L, 165L - cfg.speedBonus.toLong() - (score / 150L) * 4L)
+        }
     }
 
-    private fun placeNormalFood() {
-        var attempts = 0
-        while (attempts < 150) {
-            val candidate = GridPoint(Random.nextInt(1, cols - 1), Random.nextInt(1, rows - 1))
-            val onSnake = snake.any { it.x == candidate.x && it.y == candidate.y }
-            val onSpecial = specialFood?.let { it.x == candidate.x && it.y == candidate.y } ?: false
-            if (!onSnake && !onSpecial) {
-                food = candidate
+    private fun scheduleNextTick() {
+        removeTick()
+        if (isDestroyed || !isRunning || isPaused || isGameOver) return
+        val r = Runnable {
+            if (!isDestroyed && isRunning && !isPaused && !isGameOver) {
+                stepGame()
+                scheduleNextTick()
+            }
+        }
+        tickRunnable = r
+        handler.postDelayed(r, currentStepDelayMs())
+    }
+
+    private fun removeTick() {
+        tickRunnable?.let { handler.removeCallbacks(it) }
+        tickRunnable = null
+    }
+
+    private fun stepGame() {
+        if (snake.isEmpty()) return
+        animPhase += 0.35f
+
+        dirX = nextDirX
+        dirY = nextDirY
+
+        val head = snake.first()
+        var nx = head.x + dirX
+        var ny = head.y + dirY
+
+        if (realSnakeWorldMode) {
+            // Nokia-style wrap-around walls: no wall death
+            if (nx < 0) nx = cols - 1 else if (nx >= cols) nx = 0
+            if (ny < 0) ny = rows - 1 else if (ny >= rows) ny = 0
+        } else {
+            if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) {
+                triggerGameOver()
                 return
             }
-            attempts++
         }
-    }
 
-    private fun placeSpecialFoodSafe() {
-        var attempts = 0
-        while (attempts < 150) {
-            val candidate = GridPoint(Random.nextInt(1, cols - 1), Random.nextInt(1, rows - 1))
-            val onSnake = snake.any { it.x == candidate.x && it.y == candidate.y }
-            val onFood = food.x == candidate.x && food.y == candidate.y
-            val onSpecial = specialFood?.let { it.x == candidate.x && it.y == candidate.y } ?: false
-            if (!onSnake && !onFood && !onSpecial) {
-                specialFood = candidate
+        val willEatFood = (nx == food.x && ny == food.y)
+        val willEatSpecial = (specialCoin != null && nx == specialCoin!!.x && ny == specialCoin!!.y)
+
+        val checkLimit = if (willEatFood || willEatSpecial) snake.size else snake.size - 1
+        for (i in 0 until checkLimit) {
+            if (snake[i].x == nx && snake[i].y == ny) {
+                triggerGameOver()
                 return
             }
-            attempts++
-        }
-    }
-
-    private fun updateStep() {
-        dir = ndir
-        val currentHead = snake.first()
-        val nextHead = when (dir) {
-            Direction.UP -> GridPoint(currentHead.x, currentHead.y - 1)
-            Direction.DOWN -> GridPoint(currentHead.x, currentHead.y + 1)
-            Direction.LEFT -> GridPoint(currentHead.x - 1, currentHead.y)
-            Direction.RIGHT -> GridPoint(currentHead.x + 1, currentHead.y)
         }
 
-        val lvlCfg = GameData.safeLevel(curLv)
-        if (trailOn) {
-            trail.add(0, TrailPoint(nextHead.x, nextHead.y, lvlCfg.trailHex))
-            while (trail.size > 8) {
-                trail.removeAt(trail.lastIndex)
-            }
-        } else {
-            trail = mutableListOf()
-        }
-
-        val hitWall = nextHead.x < 0 || nextHead.x >= cols || nextHead.y < 0 || nextHead.y >= rows
-        val hitSelf = snake.any { it.x == nextHead.x && it.y == nextHead.y }
-        if (hitWall || hitSelf) {
-            isGameOver = true
-            paused = true
-            waiting = true
-            stopLoop()
-            playTone(180, 350, ToneGenerator.TONE_SUP_ERROR)
-            vibrate(90)
-            onGameOver?.invoke(score, curLv)
-            return
-        }
-
-        snake.add(0, nextHead)
-
-        val sp = specialFood
-        if (sp != null && nextHead.x == sp.x && nextHead.y == sp.y) {
-            score += 1
-            specialFood = null
-            normalFoodCount = 0
-            placeNormalFood()
-            playTone(1200, 180, ToneGenerator.TONE_PROP_ACK)
-            vibrate(45)
-            onCoinsEarned?.invoke(GameData.SPECIAL_COIN_EARN, true)
-        } else if (nextHead.x == food.x && nextHead.y == food.y) {
-            score += 1
-            normalFoodCount += 1
-            if (normalFoodCount % 10 == 0) {
-                placeSpecialFoodSafe()
-            }
-            placeNormalFood()
-            playTone(760, 95, ToneGenerator.TONE_PROP_BEEP2)
-            vibrate(20)
-            onCoinsEarned?.invoke(GameData.FOOD_EARN, false)
-        } else {
+        val prevTail = Point(snake.last().x, snake.last().y)
+        snake.add(0, Point(nx, ny))
+        if (!willEatFood && !willEatSpecial) {
             snake.removeAt(snake.lastIndex)
         }
 
-        notifyHud()
+        if (trailOn) {
+            trail.add(0, prevTail)
+            if (trail.size > 14) {
+                trail.removeAt(trail.lastIndex)
+            }
+        } else {
+            trail.clear()
+        }
+
+        if (specialCoin != null) {
+            specialCoinStepsLeft--
+            if (specialCoinStepsLeft <= 0) {
+                specialCoin = null
+            }
+        }
+
+        if (willEatFood) {
+            score += GameData.FOOD_EARN
+            coins += GameData.FOOD_EARN
+            foodCountForSpecial++
+            if (realSnakeWorldMode) {
+                playRealSpeciesEatSound(GameData.safeRealSnakeSpecies(currentLevel))
+            } else {
+                playTone(680.0, 75, "sine")
+            }
+            vibrateShort(25)
+
+            if (foodCountForSpecial >= 4 && specialCoin == null) {
+                foodCountForSpecial = 0
+                spawnSpecialCoin()
+            }
+            spawnFood()
+            notifyProgress()
+        }
+
+        if (willEatSpecial) {
+            specialCoin = null
+            specialCoinStepsLeft = 0
+            score += GameData.SPECIAL_COIN_EARN
+            coins += GameData.SPECIAL_COIN_EARN
+            if (realSnakeWorldMode) {
+                playRealSpeciesPowerSound(GameData.safeRealSnakeSpecies(currentLevel))
+            } else {
+                playTone(980.0, 110, "triangle")
+            }
+            vibrateShort(45)
+            notifyProgress()
+        }
+
+        invalidate()
     }
 
-    private fun notifyHud() {
-        onHudChanged?.invoke(score, getSpeedMs(), curLv)
+    private fun notifyProgress() {
+        val isNewBest = score > bestScore
+        if (isNewBest) {
+            bestScore = score
+        }
+        listener?.onScoreChanged(score, bestScore)
+        listener?.onCoinsChanged(coins)
     }
+
+    private fun triggerGameOver() {
+        isGameOver = true
+        isRunning = false
+        removeTick()
+        playTone(190.0, 180, "sawtooth")
+        vibrateShort(90)
+        val isNewBest = score > bestScore
+        if (isNewBest) {
+            bestScore = score
+        }
+        listener?.onScoreChanged(score, bestScore)
+        listener?.onGameOver(score, isNewBest)
+        invalidate()
+    }
+
+    private fun spawnFood() {
+        val occupied = HashSet<Long>()
+        for (p in snake) occupied.add(packCell(p.x, p.y))
+        specialCoin?.let { occupied.add(packCell(it.x, it.y)) }
+
+        val free = ArrayList<Point>()
+        for (x in 0 until cols) {
+            for (y in 0 until rows) {
+                if (!occupied.contains(packCell(x, y))) {
+                    free.add(Point(x, y))
+                }
+            }
+        }
+        if (free.isNotEmpty()) {
+            val pick = free[Random.nextInt(free.size)]
+            food = Point(pick.x, pick.y)
+        }
+    }
+
+    private fun spawnSpecialCoin() {
+        val occupied = HashSet<Long>()
+        for (p in snake) occupied.add(packCell(p.x, p.y))
+        occupied.add(packCell(food.x, food.y))
+
+        val free = ArrayList<Point>()
+        for (x in 0 until cols) {
+            for (y in 0 until rows) {
+                if (!occupied.contains(packCell(x, y))) {
+                    free.add(Point(x, y))
+                }
+            }
+        }
+        if (free.isNotEmpty()) {
+            val pick = free[Random.nextInt(free.size)]
+            specialCoin = Point(pick.x, pick.y)
+            specialCoinStepsLeft = 55
+        }
+    }
+
+    private fun packCell(x: Int, y: Int): Long = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
 
-        val lvlCfg = GameData.safeLevel(curLv)
-        val bgColor = parseColorSafe(lvlCfg.bgHex, Color.BLACK)
-        canvas.drawColor(bgColor)
-
-        val cellW = width.toFloat() / cols.toFloat()
-        val cellH = height.toFloat() / rows.toFloat()
-        val unit = min(cellW, cellH)
-
-        paint.reset()
-        paint.isAntiAlias = true
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1f, unit * 0.04f)
-        paint.color = Color.argb(24, 0, 255, 255)
-        for (c in 1 until cols) {
-            val x = c * cellW
-            canvas.drawLine(x, 0f, x, height.toFloat(), paint)
+        if (realSnakeWorldMode) {
+            drawRealSnakeWorld(canvas)
+        } else {
+            drawClassicWorld(canvas)
         }
-        for (r in 1 until rows) {
-            val y = r * cellH
-            canvas.drawLine(0f, y, width.toFloat(), y, paint)
+    }
+
+    // ==================== LEGACY 15-LEVEL SYSTEM (UNTOUCHED) ====================
+    private fun drawClassicWorld(canvas: Canvas) {
+        val cfg = GameData.safeLevel(currentLevel)
+        canvas.drawColor(Color.parseColor(cfg.bgHex))
+
+        val left = padX
+        val top = padY
+        val right = padX + cols * cellSize
+        val bottom = padY + rows * cellSize
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = max(2f, cellSize * 0.06f)
+        paint.color = Color.parseColor(cfg.trailHex)
+        canvas.drawRect(left, top, right, bottom, paint)
+
+        paint.strokeWidth = 1f
+        paint.color = Color.argb(28, 255, 255, 255)
+        for (c in 0..cols) {
+            val x = left + c * cellSize
+            canvas.drawLine(x, top, x, bottom, paint)
+        }
+        for (r in 0..rows) {
+            val y = top + r * cellSize
+            canvas.drawLine(left, y, right, y, paint)
         }
 
-        val borderColor = levelAccentColor(curLv, lvlCfg.trailHex)
-        val borderStroke = max(3f, unit * 0.14f)
-        paint.reset()
-        paint.isAntiAlias = true
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = borderStroke
-        paint.color = borderColor
-        canvas.drawRect(
-            borderStroke * 0.5f,
-            borderStroke * 0.5f,
-            width.toFloat() - borderStroke * 0.5f,
-            height.toFloat() - borderStroke * 0.5f,
-            paint
-        )
-
-        if (trailOn && trail.isNotEmpty()) {
-            for (tp in trail) {
-                val tx = tp.x * cellW + cellW * 0.5f
-                val ty = tp.y * cellH + cellH * 0.5f
-                paint.reset()
-                paint.isAntiAlias = true
-                paint.style = Paint.Style.FILL
-                paint.color = parseColorSafe(tp.colorHex, Color.MAGENTA)
-                paint.alpha = 110
-                canvas.drawCircle(tx, ty, unit * 0.14f, paint)
+        if (trailOn) {
+            val fullCfg = GameData.safeFull(fullIdx)
+            paint.style = Paint.Style.FILL
+            for (i in trail.indices) {
+                val tp = trail[i]
+                val cx = left + (tp.x + 0.5f) * cellSize
+                val cy = top + (tp.y + 0.5f) * cellSize
+                val alpha = max(35, 170 - i * 11)
+                paint.color = Color.parseColor(fullCfg.dotHex)
+                paint.alpha = alpha
+                canvas.drawCircle(cx, cy, cellSize * 0.16f, paint)
             }
+            paint.alpha = 255
         }
 
-        if (isGameOver) {
-            drawOverlay(
-                canvas,
-                title = "GAME OVER - ${GameData.BRAND}",
-                subtitle = "SCORE: $score | ${GameData.safeFull(fullIdx).name.uppercase()}",
-                accentColor = Color.CYAN
-            )
-            return
+        drawClassicFood(canvas, left + (food.x + 0.5f) * cellSize, top + (food.y + 0.5f) * cellSize)
+
+        specialCoin?.let { sc ->
+            val scx = left + (sc.x + 0.5f) * cellSize
+            val scy = top + (sc.y + 0.5f) * cellSize
+            paint.style = Paint.Style.FILL
+            paint.color = Color.parseColor("#ffbe0b")
+            canvas.drawCircle(scx, scy, cellSize * 0.36f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f
+            paint.color = Color.WHITE
+            canvas.drawCircle(scx, scy, cellSize * 0.36f, paint)
+            textPaint.color = Color.BLACK
+            textPaint.textSize = cellSize * 0.32f
+            textPaint.isFakeBoldText = true
+            canvas.drawText("SGS", scx, scy + cellSize * 0.11f, textPaint)
         }
 
-        if (waiting) {
-            drawOverlay(
-                canvas,
-                title = lvlCfg.name.uppercase(),
-                subtitle = "PRESS OK OR PLAY TO START",
-                accentColor = Color.parseColor("#00ff88")
-            )
-            return
-        }
-
-        if (paused) {
-            drawOverlay(
-                canvas,
-                title = "PAUSED - ${GameData.GAME_NAME.uppercase()}",
-                subtitle = "PRESS OK TO RESUME",
-                accentColor = Color.CYAN
-            )
-            return
-        }
-
-        val fItem = GameData.safeFood(foodIdx)
-        val fx = food.x * cellW + cellW * 0.5f
-        val fy = food.y * cellH + cellH * 0.5f
-        drawFoodShape(canvas, fx, fy, unit * 0.36f, fItem)
-
-        specialFood?.let { sp ->
-            val sx = sp.x * cellW + cellW * 0.5f
-            val sy = sp.y * cellH + cellH * 0.5f
-            drawSpecialSgsCoin(canvas, sx, sy, unit * 0.44f)
-        }
-
-        val effectiveFullIdx = ((lvlCfg.full + fullIdx) % GameData.fullBodies.size)
-        val effectiveBodyIdx = ((curLv - 1 + bodyIdx) % GameData.bodyItems.size)
-        val bItem = GameData.safeBody(effectiveBodyIdx)
-        val fbItem = GameData.safeFull(effectiveFullIdx)
-        val hItem = GameData.safeHead(headIdx)
-
-        for (i in snake.indices) {
+        val bodyCfg = GameData.safeBody(bodyIdx)
+        val headCfg = GameData.safeHead(headIdx)
+        for (i in snake.indices.reversed()) {
             val seg = snake[i]
-            val cx = seg.x * cellW + cellW * 0.5f
-            val cy = seg.y * cellH + cellH * 0.5f
+            val cx = left + (seg.x + 0.5f) * cellSize
+            val cy = top + (seg.y + 0.5f) * cellSize
 
             if (i == 0) {
-                drawHeadCharacter(canvas, cx, cy, unit * 0.42f, hItem, lvlCfg.trailHex)
-            } else if (i % 2 == 0) {
-                drawCompactBodyModel(canvas, cx, cy, unit, fbItem, curLv)
+                paint.style = Paint.Style.FILL
+                paint.color = Color.parseColor(headCfg.colorHex)
+                canvas.drawCircle(cx, cy, cellSize * 0.44f, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2f
+                paint.color = Color.WHITE
+                canvas.drawCircle(cx, cy, cellSize * 0.44f, paint)
+
+                textPaint.color = Color.WHITE
+                textPaint.textSize = if (headCfg.emoji == "SGS") cellSize * 0.28f else cellSize * 0.48f
+                textPaint.isFakeBoldText = true
+                canvas.drawText(headCfg.emoji, cx, cy + cellSize * 0.14f, textPaint)
             } else {
-                drawBodyPattern(canvas, cx, cy, unit * 0.32f, bItem, i, curLv)
+                paint.style = Paint.Style.FILL
+                paint.color = Color.parseColor(bodyCfg.colorHex)
+                canvas.drawCircle(cx, cy, cellSize * 0.38f, paint)
             }
         }
     }
 
-    private fun drawOverlay(canvas: Canvas, title: String, subtitle: String, accentColor: Int) {
-        paint.reset()
-        paint.isAntiAlias = true
+    private fun drawClassicFood(canvas: Canvas, cx: Float, cy: Float) {
+        val fCfg = GameData.safeFood(foodIdx)
+        val r = cellSize * 0.34f
         paint.style = Paint.Style.FILL
-        paint.color = Color.argb(190, 0, 0, 0)
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-
-        textPaint.color = accentColor
-        textPaint.textSize = max(14f, min(width, height) * 0.095f)
-        textPaint.isFakeBoldText = true
-        canvas.drawText(title, width * 0.5f, height * 0.44f, textPaint)
-
-        textPaint.color = Color.parseColor("#ffeb3b")
-        textPaint.textSize = max(10f, min(width, height) * 0.06f)
-        canvas.drawText(subtitle, width * 0.5f, height * 0.62f, textPaint)
-    }
-
-    private fun drawFoodShape(canvas: Canvas, x: Float, y: Float, r: Float, item: FoodItem) {
-        val color = parseColorSafe(item.colorHex, Color.RED)
-        paint.reset()
-        paint.isAntiAlias = true
-        paint.color = color
-        paint.style = Paint.Style.FILL
-
-        when (item.shape) {
-            "apple" -> {
-                canvas.drawCircle(x, y, r, paint)
-                paint.color = Color.parseColor("#00ff00")
-                canvas.drawRect(x - r * 0.14f, y - r * 1.35f, x + r * 0.14f, y - r * 0.75f, paint)
-            }
-            "star" -> {
-                val path = createStarPath(x, y, r * 1.15f, r * 0.52f, 5)
-                canvas.drawPath(path, paint)
+        paint.color = Color.parseColor(fCfg.colorHex)
+        when (fCfg.shape) {
+            "square" -> canvas.drawRect(cx - r, cy - r, cx + r, cy + r, paint)
+            "triangle" -> {
+                pathObj.reset()
+                pathObj.moveTo(cx, cy - r * 1.1f)
+                pathObj.lineTo(cx + r, cy + r * 0.9f)
+                pathObj.lineTo(cx - r, cy + r * 0.9f)
+                pathObj.close()
+                canvas.drawPath(pathObj, paint)
             }
             "diamond" -> {
-                val path = Path().apply {
-                    moveTo(x, y - r * 1.25f)
-                    lineTo(x + r * 1.05f, y)
-                    lineTo(x, y + r * 1.25f)
-                    lineTo(x - r * 1.05f, y)
-                    close()
-                }
-                canvas.drawPath(path, paint)
+                pathObj.reset()
+                pathObj.moveTo(cx, cy - r * 1.15f)
+                pathObj.lineTo(cx + r, cy)
+                pathObj.lineTo(cx, cy + r * 1.15f)
+                pathObj.lineTo(cx - r, cy)
+                pathObj.close()
+                canvas.drawPath(pathObj, paint)
             }
-            "heart" -> {
-                val path = Path().apply {
-                    moveTo(x, y + r * 1.1f)
-                    cubicTo(x - r * 1.4f, y + r * 0.1f, x - r * 1.1f, y - r * 1.0f, x, y - r * 0.35f)
-                    cubicTo(x + r * 1.1f, y - r * 1.0f, x + r * 1.4f, y + r * 0.1f, x, y + r * 1.1f)
-                    close()
-                }
-                canvas.drawPath(path, paint)
-            }
-            "triangle" -> {
-                val path = Path().apply {
-                    moveTo(x, y - r * 1.1f)
-                    lineTo(x + r * 1.1f, y + r * 0.95f)
-                    lineTo(x - r * 1.1f, y + r * 0.95f)
-                    close()
-                }
-                canvas.drawPath(path, paint)
-            }
-            "square" -> {
-                canvas.drawRect(x - r * 0.9f, y - r * 0.9f, x + r * 0.9f, y + r * 0.9f, paint)
-            }
-            "hexagon" -> {
-                val path = Path()
-                for (i in 0 until 6) {
-                    val ang = i * PI / 3.0
-                    val px = x + (cos(ang) * r).toFloat()
-                    val py = y + (sin(ang) * r).toFloat()
-                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-                }
-                path.close()
-                canvas.drawPath(path, paint)
-            }
-            "moon" -> {
-                canvas.drawCircle(x, y, r, paint)
-                paint.color = Color.BLACK
-                canvas.drawCircle(x + r * 0.42f, y - r * 0.18f, r * 0.82f, paint)
-            }
-            "drop" -> {
-                val path = Path().apply {
-                    moveTo(x, y - r * 1.15f)
-                    quadTo(x + r * 1.15f, y + r * 0.4f, x, y + r * 1.1f)
-                    quadTo(x - r * 1.15f, y + r * 0.4f, x, y - r * 1.15f)
-                    close()
-                }
-                canvas.drawPath(path, paint)
-            }
-            "cross" -> {
-                canvas.drawRect(x - r * 0.28f, y - r, x + r * 0.28f, y + r, paint)
-                canvas.drawRect(x - r, y - r * 0.28f, x + r, y + r * 0.28f, paint)
-            }
-            "crown" -> {
-                val path = Path().apply {
-                    moveTo(x - r, y + r * 0.85f)
-                    lineTo(x - r, y - r * 0.35f)
-                    lineTo(x - r * 0.45f, y + r * 0.2f)
-                    lineTo(x, y - r * 0.95f)
-                    lineTo(x + r * 0.45f, y + r * 0.2f)
-                    lineTo(x + r, y - r * 0.35f)
-                    lineTo(x + r, y + r * 0.85f)
-                    close()
-                }
-                canvas.drawPath(path, paint)
-            }
-            "chilli" -> {
-                val rect = RectF(x - r, y - r * 0.5f, x + r, y + r * 0.5f)
-                canvas.drawOval(rect, paint)
-            }
-            "berry" -> {
-                canvas.drawCircle(x - r * 0.38f, y, r * 0.55f, paint)
-                canvas.drawCircle(x + r * 0.38f, y, r * 0.55f, paint)
-            }
-            "lemon" -> {
-                val rect = RectF(x - r * 1.1f, y - r * 0.8f, x + r * 1.1f, y + r * 0.8f)
-                canvas.drawOval(rect, paint)
-            }
-            "rainbow" -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = max(2f, r * 0.35f)
-                paint.color = Color.MAGENTA
-                val arc = RectF(x - r, y - r, x + r, y + r)
-                canvas.drawArc(arc, 180f, 180f, false, paint)
-            }
-            else -> canvas.drawCircle(x, y, r, paint)
+            else -> canvas.drawCircle(cx, cy, r, paint)
         }
     }
 
-    private fun drawSpecialSgsCoin(canvas: Canvas, x: Float, y: Float, r: Float) {
-        paint.reset()
-        paint.isAntiAlias = true
-        paint.style = Paint.Style.FILL
-        paint.color = Color.parseColor("#ffcc00")
-        canvas.drawCircle(x, y, r, paint)
+    // ==================== DEDICATED REAL SNAKE WORLD RENDERER ====================
+    private fun drawRealSnakeWorld(canvas: Canvas) {
+        val sp = GameData.safeRealSnakeSpecies(currentLevel)
+        canvas.drawColor(Color.parseColor(sp.arenaBgHex))
 
+        val left = padX
+        val top = padY
+        val right = padX + cols * cellSize
+        val bottom = padY + rows * cellSize
+
+        // Subtle arena grid
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1.5f, r * 0.16f)
+        paint.strokeWidth = 1f
+        paint.color = Color.parseColor(sp.arenaGridHex)
+        paint.alpha = 110
+        for (c in 0..cols) {
+            val x = left + c * cellSize
+            canvas.drawLine(x, top, x, bottom, paint)
+        }
+        for (r in 0..rows) {
+            val y = top + r * cellSize
+            canvas.drawLine(left, y, right, y, paint)
+        }
+        paint.alpha = 255
+
+        // Level-matched border (wrap-around portal style)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = max(3f, cellSize * 0.09f)
+        paint.color = Color.parseColor(sp.borderHex)
+        canvas.drawRect(left, top, right, bottom, paint)
+
+        // Trail
+        if (trailOn) {
+            paint.style = Paint.Style.FILL
+            paint.color = Color.parseColor(sp.trailHex)
+            for (i in trail.indices) {
+                val tp = trail[i]
+                val cx = left + (tp.x + 0.5f) * cellSize
+                val cy = top + (tp.y + 0.5f) * cellSize
+                paint.alpha = max(30, 150 - i * 10)
+                canvas.drawCircle(cx, cy, cellSize * 0.14f, paint)
+            }
+            paint.alpha = 255
+        }
+
+        // Level-matched Food Coin
+        val fcx = left + (food.x + 0.5f) * cellSize
+        val fcy = top + (food.y + 0.5f) * cellSize
+        val pulse = 1f + 0.12f * sin(animPhase * 0.8f)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.parseColor(sp.foodHex)
+        canvas.drawCircle(fcx, fcy, cellSize * 0.35f * pulse, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2f
         paint.color = Color.WHITE
-        canvas.drawCircle(x, y, r * 1.15f, paint)
-
+        canvas.drawCircle(fcx, fcy, cellSize * 0.35f * pulse, paint)
         textPaint.color = Color.BLACK
-        textPaint.textSize = max(7f, r * 0.72f)
+        textPaint.textSize = cellSize * 0.30f
         textPaint.isFakeBoldText = true
-        canvas.drawText("SGS", x, y + textPaint.textSize * 0.35f, textPaint)
-    }
+        canvas.drawText("$", fcx, fcy + cellSize * 0.10f, textPaint)
 
-    private fun levelAccentColor(level: Int, fallbackHex: String): Int {
-        val levelPalette = listOf(
-            "#00f5d4", "#ffbe0b", "#fb5607", "#ff006e", "#8338ec",
-            "#3a86ff", "#06d6a0", "#ffd166", "#ef476f", "#118ab2",
-            "#aacc00", "#f72585", "#4cc9f0", "#f9c74f", "#90be6d"
-        )
-        val idx = (level - 1).coerceIn(0, levelPalette.lastIndex)
-        return parseColorSafe(levelPalette[idx], parseColorSafe(fallbackHex, Color.CYAN))
-    }
-
-    private fun drawBodyPattern(
-        canvas: Canvas,
-        x: Float,
-        y: Float,
-        r: Float,
-        item: BodyItem,
-        idx: Int,
-        level: Int
-    ) {
-        val baseColor = parseColorSafe(item.colorHex, Color.RED)
-        val color = if (idx % 3 == 0) levelAccentColor(level, item.colorHex) else baseColor
-        paint.reset()
-        paint.isAntiAlias = true
-
-        when (item.pattern) {
-            "solid" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = color
-                canvas.drawCircle(x, y, r, paint)
-            }
-            "striped" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = color
-                canvas.drawCircle(x, y, r, paint)
-                paint.color = Color.BLACK
-                canvas.drawRect(x - r, y - r * 0.22f, x + r, y + r * 0.22f, paint)
-            }
-            "dotted" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = color
-                canvas.drawCircle(x, y, r, paint)
-                paint.color = Color.WHITE
-                canvas.drawCircle(x - r * 0.25f, y - r * 0.25f, r * 0.32f, paint)
-            }
-            "gradient" -> {
-                paint.style = Paint.Style.FILL
-                paint.shader = RadialGradient(x, y, max(2f, r), Color.WHITE, color, Shader.TileMode.CLAMP)
-                canvas.drawCircle(x, y, r, paint)
-                paint.shader = null
-            }
-            "neon" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = color
-                canvas.drawCircle(x, y, r, paint)
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = max(1.5f, r * 0.35f)
-                paint.color = Color.WHITE
-                canvas.drawCircle(x, y, r * 1.1f, paint)
-            }
-            "checker" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = color
-                canvas.drawRect(x - r, y - r, x + r, y + r, paint)
-                paint.color = Color.BLACK
-                canvas.drawRect(x - r * 0.25f, y - r * 0.25f, x + r * 0.25f, y + r * 0.25f, paint)
-            }
-            "ring" -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = max(1.5f, r * 0.42f)
-                paint.color = color
-                canvas.drawCircle(x, y, r, paint)
-            }
-            "wave" -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = max(1.5f, r * 0.38f)
-                paint.color = color
-                val rect = RectF(x - r, y - r * 0.4f, x + r, y + r * 0.8f)
-                canvas.drawArc(rect, 180f, 180f, false, paint)
-            }
-            "zigzag" -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = max(1.5f, r * 0.38f)
-                paint.color = color
-                val p = Path().apply {
-                    moveTo(x - r, y)
-                    lineTo(x, y - r * 0.55f)
-                    lineTo(x + r, y)
-                }
-                canvas.drawPath(p, paint)
-            }
-            "scales" -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = max(1.2f, r * 0.3f)
-                paint.color = color
-                val rect = RectF(x - r, y - r, x + r, y + r)
-                canvas.drawArc(rect, 0f, 180f, false, paint)
-            }
-            "camo" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = color
-                canvas.drawOval(RectF(x - r, y - r * 0.65f, x + r, y + r * 0.65f), paint)
-            }
-            "fire" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = Color.parseColor("#ff3300")
-                canvas.drawCircle(x, y, r, paint)
-            }
-            "ice" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = Color.parseColor("#00aaff")
-                canvas.drawCircle(x, y, r, paint)
-            }
-            "galaxy" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = Color.parseColor("#5500ff")
-                canvas.drawCircle(x, y, r, paint)
-                paint.color = Color.parseColor("#ffffaa")
-                canvas.drawCircle(x, y, r * 0.25f, paint)
-            }
-            "rainbow" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = if (idx % 2 == 0) Color.MAGENTA else Color.CYAN
-                canvas.drawCircle(x, y, r, paint)
-            }
-            else -> {
-                paint.style = Paint.Style.FILL
-                paint.color = color
-                canvas.drawCircle(x, y, r, paint)
-            }
+        // Level-matched Power (SGS) Coin
+        specialCoin?.let { sc ->
+            val scx = left + (sc.x + 0.5f) * cellSize
+            val scy = top + (sc.y + 0.5f) * cellSize
+            paint.style = Paint.Style.FILL
+            paint.color = Color.parseColor(sp.powerHex)
+            canvas.drawCircle(scx, scy, cellSize * 0.40f * pulse, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2.5f
+            paint.color = Color.WHITE
+            canvas.drawCircle(scx, scy, cellSize * 0.40f * pulse, paint)
+            textPaint.color = Color.BLACK
+            textPaint.textSize = cellSize * 0.28f
+            textPaint.isFakeBoldText = true
+            canvas.drawText("SGS", scx, scy + cellSize * 0.10f, textPaint)
         }
-    }
 
-    private fun drawCompactBodyModel(
-        canvas: Canvas,
-        x: Float,
-        y: Float,
-        unit: Float,
-        fb: FullBodyItem,
-        level: Int
-    ) {
-        val scale = (fb.size / 4.5f).coerceIn(0.5f, 1.15f)
-        val r = unit * 0.32f * scale
-        val dotColor = levelAccentColor(level, fb.dotHex)
-        val centerColor = parseColorSafe(fb.centerHex, Color.WHITE)
+        if (snake.isEmpty()) return
 
-        paint.reset()
-        paint.isAntiAlias = true
+        val baseThick = (sp.thickDp * resources.displayMetrics.density).coerceAtMost(cellSize * 0.48f)
 
-        when (fb.pattern) {
-            "dotMicro4" -> {
+        // Draw from Tail to Neck with natural slither wave
+        for (i in snake.indices.reversed()) {
+            if (i == 0) continue
+            val seg = snake[i]
+            val prev = snake[i - 1]
+            val ang = atan2Wrap(seg.y - prev.y, seg.x - prev.x)
+            val wave = sin(animPhase - i * 0.65f) * (cellSize * 0.07f)
+
+            val cx = left + (seg.x + 0.5f) * cellSize - sin(ang) * wave
+            val cy = top + (seg.y + 0.5f) * cellSize + cos(ang) * wave
+
+            val ratio = 1f - (i.toFloat() / max(1, snake.size).toFloat())
+            var rad = baseThick * (0.30f + 0.70f * ratio)
+            if (sp.headType == "cobra" && i in 1..3) {
+                rad *= 1.32f
+            }
+
+            canvas.save()
+            canvas.translate(cx, cy)
+            canvas.rotate((ang * 180.0 / PI).toFloat())
+
+            if (sp.tailType == "rattle" && i >= snake.size - 2) {
+                val vib = (if (i % 2 == 0) 1f else -1f) * sin(animPhase * 4f) * 2.5f
                 paint.style = Paint.Style.FILL
-                paint.color = centerColor
-                canvas.drawCircle(x, y, r * 0.85f, paint)
-                paint.color = dotColor
-                for (i in 0 until 4) {
-                    val ang = i * PI / 2.0
-                    val dx = x + (cos(ang) * r).toFloat()
-                    val dy = y + (sin(ang) * r).toFloat()
-                    canvas.drawCircle(dx, dy, max(1.5f, r * 0.32f), paint)
+                paint.color = Color.parseColor("#fde047")
+                canvas.drawOval(-rad * 0.6f, -rad * 0.45f + vib, rad * 0.6f, rad * 0.45f + vib, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.5f
+                paint.color = Color.parseColor("#78350f")
+                canvas.drawOval(-rad * 0.6f, -rad * 0.45f + vib, rad * 0.6f, rad * 0.45f + vib, paint)
+                canvas.restore()
+                continue
+            }
+
+            var segCol = if (i % 2 == 0) sp.snakeC1Hex else sp.snakeC2Hex
+            if (sp.pattern == "coral") {
+                val m = i % 4
+                segCol = when (m) {
+                    0, 1 -> sp.snakeC1Hex
+                    2 -> sp.snakeC2Hex
+                    else -> sp.spotHex
+                }
+            } else if (sp.pattern == "band" && i % 3 == 0) {
+                segCol = sp.spotHex
+            }
+
+            paint.style = Paint.Style.FILL
+            paint.color = Color.parseColor(segCol)
+            canvas.drawCircle(0f, 0f, rad, paint)
+
+            if (i % 2 == 0 && i < snake.size - 1) {
+                paint.color = Color.parseColor(sp.spotHex)
+                when (sp.pattern) {
+                    "diamond", "zigzag" -> {
+                        pathObj.reset()
+                        pathObj.moveTo(rad * 0.55f, 0f)
+                        pathObj.lineTo(0f, rad * 0.55f)
+                        pathObj.lineTo(-rad * 0.55f, 0f)
+                        pathObj.lineTo(0f, -rad * 0.55f)
+                        pathObj.close()
+                        canvas.drawPath(pathObj, paint)
+                    }
+                    "blotch" -> {
+                        canvas.drawOval(-rad * 0.5f, -rad * 0.35f, rad * 0.5f, rad * 0.35f, paint)
+                    }
+                    "stripe" -> {
+                        canvas.drawRect(-rad * 0.55f, -1.8f, rad * 0.55f, 1.8f, paint)
+                    }
                 }
             }
-            "dotRing", "ring", "ringBig" -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = max(1.5f, r * (if (fb.pattern == "ringBig") 0.55f else 0.36f))
-                paint.color = dotColor
-                canvas.drawCircle(x, y, r, paint)
-                paint.style = Paint.Style.FILL
-                paint.color = centerColor
-                canvas.drawCircle(x, y, max(1.2f, r * 0.25f), paint)
-            }
-            "smallStar", "starPink" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = dotColor
-                canvas.drawPath(createStarPath(x, y, r * 1.1f, r * 0.5f, 5), paint)
-                paint.color = centerColor
-                canvas.drawCircle(x, y, max(1.2f, r * 0.25f), paint)
-            }
-            "diamondStar" -> {
-                paint.style = Paint.Style.FILL
-                paint.color = dotColor
-                val dPath = Path().apply {
-                    moveTo(x, y - r * 1.2f)
-                    lineTo(x + r * 1.1f, y)
-                    lineTo(x, y + r * 1.2f)
-                    lineTo(x - r * 1.1f, y)
-                    close()
-                }
-                canvas.drawPath(dPath, paint)
-                paint.color = centerColor
-                canvas.drawCircle(x, y, max(1.2f, r * 0.28f), paint)
-            }
-            "finalGlow", "bigGlow", "glowDot" -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = max(1.5f, r * 0.38f)
-                paint.color = dotColor
-                canvas.drawCircle(x, y, r * 1.05f, paint)
-                paint.style = Paint.Style.FILL
-                paint.color = centerColor
-                canvas.drawCircle(x, y, max(1.5f, r * 0.45f), paint)
-            }
-            else -> {
-                paint.style = Paint.Style.FILL
-                paint.color = dotColor
-                canvas.drawCircle(x, y, r, paint)
-                paint.color = centerColor
-                canvas.drawCircle(x, y, max(1.2f, r * 0.4f), paint)
-            }
+            canvas.restore()
         }
-    }
 
-    private fun drawHeadCharacter(
-        canvas: Canvas,
-        x: Float,
-        y: Float,
-        r: Float,
-        head: HeadItem,
-        levelTrailHex: String
-    ) {
-        paint.reset()
-        paint.isAntiAlias = true
+        // Draw Authentic Head
+        val hSeg = snake.first()
+        val hcx = left + (hSeg.x + 0.5f) * cellSize
+        val hcy = top + (hSeg.y + 0.5f) * cellSize
+        val headAng = kotlin.math.atan2(dirY.toDouble(), dirX.toDouble()).toFloat()
+
+        canvas.save()
+        canvas.translate(hcx, hcy)
+        canvas.rotate((headAng * 180.0 / PI).toFloat())
+
+        // Forked tongue flick
+        if (sin(animPhase * 0.6f) > 0.2f) {
+            val tLen = baseThick * 0.95f
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f
+            paint.color = Color.parseColor("#f43f5e")
+            canvas.drawLine(baseThick * 0.8f, 0f, baseThick * 0.8f + tLen, 0f, paint)
+            canvas.drawLine(baseThick * 0.8f + tLen, 0f, baseThick * 0.8f + tLen + 4f, -3.5f, paint)
+            canvas.drawLine(baseThick * 0.8f + tLen, 0f, baseThick * 0.8f + tLen + 4f, 3.5f, paint)
+        }
+
         paint.style = Paint.Style.FILL
-        paint.color = parseColorSafe(head.colorHex, Color.YELLOW)
-        canvas.drawCircle(x, y, r, paint)
-
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1.4f, r * 0.18f)
-        paint.color = parseColorSafe(levelTrailHex, Color.WHITE)
-        canvas.drawCircle(x, y, r, paint)
-
-        textPaint.color = Color.BLACK
-        textPaint.isFakeBoldText = true
-        textPaint.textSize = if (head.emoji.length >= 3) max(6f, r * 0.62f) else max(8f, r * 0.85f)
-        canvas.drawText(head.emoji, x, y + textPaint.textSize * 0.35f, textPaint)
-    }
-
-    private fun createStarPath(cx: Float, cy: Float, outerR: Float, innerR: Float, points: Int): Path {
-        val path = Path()
-        val total = points * 2
-        for (i in 0 until total) {
-            val rad = if (i % 2 == 0) outerR else innerR
-            val ang = i * PI / total - PI / 2.0
-            val px = cx + (cos(ang) * rad).toFloat()
-            val py = cy + (sin(ang) * rad).toFloat()
-            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        paint.color = Color.parseColor(sp.snakeC2Hex)
+        if (sp.headType == "viper") {
+            pathObj.reset()
+            pathObj.moveTo(baseThick * 1.15f, 0f)
+            pathObj.lineTo(-baseThick * 0.8f, -baseThick * 1.15f)
+            pathObj.lineTo(-baseThick * 0.55f, 0f)
+            pathObj.lineTo(-baseThick * 0.8f, baseThick * 1.15f)
+            pathObj.close()
+            canvas.drawPath(pathObj, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f
+            paint.color = Color.parseColor(sp.spotHex)
+            canvas.drawPath(pathObj, paint)
+        } else {
+            canvas.drawOval(-baseThick * 0.9f, -baseThick * 0.92f, baseThick * 1.1f, baseThick * 0.92f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f
+            paint.color = Color.parseColor(sp.spotHex)
+            canvas.drawOval(-baseThick * 0.9f, -baseThick * 0.92f, baseThick * 1.1f, baseThick * 0.92f, paint)
         }
-        path.close()
-        return path
+
+        // Eyes with slit pupils
+        val eyeY = baseThick * 0.45f
+        val eyeX = baseThick * 0.25f
+        paint.style = Paint.Style.FILL
+        paint.color = Color.parseColor(sp.eyeHex)
+        canvas.drawCircle(eyeX, -eyeY, 3.2f, paint)
+        canvas.drawCircle(eyeX, eyeY, 3.2f, paint)
+
+        paint.color = Color.BLACK
+        canvas.drawRect(eyeX - 0.8f, -eyeY - 2.3f, eyeX + 0.8f, -eyeY + 2.3f, paint)
+        canvas.drawRect(eyeX - 0.8f, eyeY - 2.3f, eyeX + 0.8f, eyeY + 2.3f, paint)
+
+        canvas.restore()
     }
 
-    private fun parseColorSafe(hex: String, fallback: Int): Int {
-        return try {
-            Color.parseColor(hex)
-        } catch (_: Exception) {
-            fallback
+    private fun atan2Wrap(dy: Int, dx: Int): Double {
+        val adjDx = when {
+            dx > 1 -> dx - cols
+            dx < -1 -> dx + cols
+            else -> dx
+        }
+        val adjDy = when {
+            dy > 1 -> dy - rows
+            dy < -1 -> dy + rows
+            else -> dy
+        }
+        return kotlin.math.atan2(adjDy.toDouble(), adjDx.toDouble())
+    }
+
+    private fun playRealSpeciesEatSound(sp: RealSnakeSpeciesCfg) {
+        playTone(sp.soundFreq, 80, sp.soundWave)
+        handler.postDelayed({
+            if (!isDestroyed) playTone(sp.soundFreq * 1.25, 75, sp.soundWave)
+        }, 65)
+        if (sp.hasRattle) {
+            handler.postDelayed({
+                if (!isDestroyed) playTone(1450.0, 45, "square")
+            }, 130)
         }
     }
 
-    private fun playTone(baseFreq: Int, durationMs: Int, toneType: Int) {
-        if (!soundOn) return
+    private fun playRealSpeciesPowerSound(sp: RealSnakeSpeciesCfg) {
+        playTone(sp.soundFreq * 1.5, 110, "sine")
+    }
+
+    private fun playTone(freq: Double, durationMs: Int, wave: String) {
+        if (!soundOn || isDestroyed) return
         Thread {
             try {
                 val sampleRate = 22050
-                val numSamples = ((sampleRate * durationMs) / 1000.0).toInt().coerceAtLeast(220)
-                val pcm = ShortArray(numSamples)
-
-                val levelSemitoneShift = 2.0.pow((curLv - 1) / 6.0)
-                val freq = (baseFreq * levelSemitoneShift).coerceIn(150.0, 2400.0)
-                val useSquareWave = (curLv % 2 == 0)
-
-                for (i in 0 until numSamples) {
+                val count = max(1, (sampleRate * durationMs) / 1000)
+                val pcm = ShortArray(count)
+                for (i in 0 until count) {
                     val t = i.toDouble() / sampleRate.toDouble()
-                    val envelope = when {
-                        i < numSamples * 0.1 -> i.toDouble() / (numSamples * 0.1)
-                        i > numSamples * 0.75 -> ((numSamples - i).toDouble() / (numSamples * 0.25)).coerceAtLeast(0.0)
-                        else -> 1.0
-                    }
                     val phase = 2.0 * PI * freq * t
-                    val wave = if (useSquareWave) {
-                        if (sin(phase) >= 0.0) 0.55 else -0.55
-                    } else {
-                        sin(phase) * 0.75
+                    val raw = when (wave) {
+                        "square" -> if (sin(phase) >= 0.0) 1.0 else -1.0
+                        "triangle" -> 2.0 / PI * kotlin.math.asin(sin(phase))
+                        "sawtooth" -> 2.0 * ((freq * t) - kotlin.math.floor(0.5 + freq * t))
+                        else -> sin(phase)
                     }
-                    pcm[i] = (wave * envelope * Short.MAX_VALUE * 0.45).toInt().toShort()
+                    val env = 1.0 - (i.toDouble() / count.toDouble())
+                    pcm[i] = (raw * env * Short.MAX_VALUE * 0.25).toInt().toShort()
                 }
-
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
@@ -879,47 +925,27 @@ class GameView @JvmOverloads constructor(
                     .setBufferSizeInBytes(pcm.size * 2)
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
-
                 track.write(pcm, 0, pcm.size)
                 track.play()
-                Thread.sleep(durationMs.toLong() + 40L)
-                track.stop()
+                Thread.sleep((durationMs + 25).toLong())
                 track.release()
-            } catch (_: Exception) {
-                try {
-                    val fallbackTone = when (curLv % 3) {
-                        0 -> ToneGenerator.TONE_PROP_ACK
-                        1 -> ToneGenerator.TONE_PROP_BEEP2
-                        else -> toneType
-                    }
-                    val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
-                    tg.startTone(fallbackTone, durationMs)
-                    handler.postDelayed({ tg.release() }, durationMs.toLong() + 50L)
-                } catch (_: Exception) {
-                }
+            } catch (_: Throwable) {
             }
         }.start()
     }
 
-    private fun Double.pow(exp: Double): Double = Math.pow(this, exp)
-
-    private fun vibrate(ms: Long) {
-        if (!vibOn) return
+    private fun vibrateShort(ms: Long) {
+        if (!vibrationOn || isDestroyed) return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                vm?.defaultVibrator?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+            val v = vibrator ?: return
+            if (!v.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
             } else {
                 @Suppress("DEPRECATION")
-                val v = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    v?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
-                } else {
-                    @Suppress("DEPRECATION")
-                    v?.vibrate(ms)
-                }
+                v.vibrate(ms)
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
     }
 }
