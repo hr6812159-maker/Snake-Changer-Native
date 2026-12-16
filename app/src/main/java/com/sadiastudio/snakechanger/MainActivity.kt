@@ -166,6 +166,14 @@ class MainActivity : AppCompatActivity() {
         return prefs.getBoolean("realSpUnlock_$index", false)
     }
 
+    private fun highestUnlockedRealSpeciesCount(): Int {
+        var count = 1
+        for (i in 1 until realSnakeSpeciesList.size) {
+            if (isRealSpeciesUnlocked(i)) count = i + 1
+        }
+        return count
+    }
+
     private fun isItemUnlocked(prefix: String, index: Int): Boolean {
         return prefs.getBoolean("${prefix}_$index", false)
     }
@@ -175,7 +183,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateCanvasHeightForMode() {
-        val targetHeightDp = if (playMode == PlayMode.REAL_30) 224 else 164
+        // +20dp taller than 224dp for REAL_30 mode
+        val targetHeightDp = if (playMode == PlayMode.REAL_30) 244 else 164
         val lp = canvasFrame.layoutParams
         if (lp != null && lp.height != dp(targetHeightDp)) {
             lp.height = dp(targetHeightDp)
@@ -246,6 +255,8 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             setScrimColor(Color.argb(170, 0, 0, 0))
+            setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
+            setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
         }
 
         val mainColumn = LinearLayout(this).apply {
@@ -273,12 +284,14 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val leftMenuBtn = makeSmallActionBtn("MENU") {
+            drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
             drawerLayout.openDrawer(GravityCompat.START)
         }
         val topSpacer = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
         }
         val rightSetBtn = makeSmallActionBtn("SET") {
+            drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
             drawerLayout.openDrawer(GravityCompat.END)
         }
         topNavRow.addView(leftMenuBtn)
@@ -468,13 +481,10 @@ class MainActivity : AppCompatActivity() {
                     syncAllUi()
                 }
             }
-            onLevelCompleted = { spNo, _, unlockedNextIndex ->
+            onLevelCompleted = { spNo, _, _ ->
                 runOnUiThread {
                     val completedIdx = (spNo - 1).coerceIn(0, realSnakeSpeciesList.lastIndex)
                     prefs.edit().putBoolean("realSpDone_$completedIdx", true).apply()
-                    if (unlockedNextIndex != null && unlockedNextIndex in realSnakeSpeciesList.indices) {
-                        prefs.edit().putBoolean("realSpUnlock_$unlockedNextIndex", true).apply()
-                    }
                     syncAllUi()
                 }
             }
@@ -526,6 +536,14 @@ class MainActivity : AppCompatActivity() {
         drawerLayout.addView(mainColumn)
         drawerLayout.addView(buildLeftDrawer())
         drawerLayout.addView(buildRightDrawer())
+        drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerClosed(drawerView: View) {
+                val params = drawerView.layoutParams as? DrawerLayout.LayoutParams
+                if (params != null) {
+                    drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, params.gravity)
+                }
+            }
+        })
         hostFrame.addView(drawerLayout)
 
         panelContainer = FrameLayout(this).apply {
@@ -838,19 +856,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun openRealSnakesPanel(source: DrawerSource = DrawerSource.NONE) {
         pauseActiveMode()
-        showPanel(title = "REAL SNAKE WORLD - 30 Levels", source = source) { body ->
+        showPanel(title = "REAL SNAKE WORLD - 30 Level Cards", source = source) { body ->
             val modeSwitchCard = LinearLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
+                    bottomMargin = dp(10)
                 }
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), dp(8), dp(10), dp(8))
-                background = makeBoxDrawable("#11111e", "#00ffff", 10f, 1)
+                background = makeBoxDrawable("#11111e", "#00ffff", 12f, 1)
             }
+            val activeSp = realSnakeSpeciesList[currentRealSpeciesIdx.coerceIn(0, realSnakeSpeciesList.lastIndex)]
             modeSwitchCard.addView(TextView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                text = if (playMode == PlayMode.REAL_30) "Mode: Real Snake World (30)" else "Mode: Classic Snake (15)"
+                text = if (playMode == PlayMode.REAL_30) {
+                    "Active: Lv${activeSp.id} ${activeSp.name} (Real 30)"
+                } else {
+                    "Mode: Classic Snake (15)"
+                }
                 setTextColor(Color.CYAN)
                 textSize = 10f
                 typeface = Typeface.DEFAULT_BOLD
@@ -869,99 +892,194 @@ class MainActivity : AppCompatActivity() {
             })
             body.addView(modeSwitchCard)
 
-            realSnakeSpeciesList.forEachIndexed { idx, sp ->
-                val unlocked = isRealSpeciesUnlocked(idx)
-                val completed = prefs.getBoolean("realSpDone_$idx", false)
-                val isCurrent = playMode == PlayMode.REAL_30 && currentRealSpeciesIdx == idx
-                val borderHex = when {
-                    isCurrent -> "#00ffff"
-                    unlocked -> "#00ff88"
-                    else -> "#ff4444"
-                }
-
-                val card = LinearLayout(this).apply {
+            // 2-column box card layout for all 30 levels
+            var i = 0
+            while (i < realSnakeSpeciesList.size) {
+                val pairRow = LinearLayout(this).apply {
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                         bottomMargin = dp(8)
                     }
                     orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
-                    background = makeBoxDrawable("#15151f", borderHex, 12f, 2)
+                    gravity = Gravity.TOP
                 }
 
-                val swatch = View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(14), dp(14)).apply {
-                        rightMargin = dp(8)
-                    }
-                    background = GradientDrawable().apply {
-                        setColor(sp.c1)
-                        cornerRadius = dp(7).toFloat()
-                        setStroke(dp(1), sp.c2)
-                    }
-                }
-                card.addView(swatch)
+                val leftCard = buildRealLevelBoxCard(i)
+                (leftCard.layoutParams as LinearLayout.LayoutParams).rightMargin = dp(4)
+                pairRow.addView(leftCard)
 
-                val infoCol = LinearLayout(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    orientation = LinearLayout.VERTICAL
+                if (i + 1 < realSnakeSpeciesList.size) {
+                    val rightCard = buildRealLevelBoxCard(i + 1)
+                    (rightCard.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(4)
+                    pairRow.addView(rightCard)
+                } else {
+                    pairRow.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
+                    })
                 }
-                val startSpdStr = String.format(Locale.US, "%.1f", sp.speed)
-                infoCol.addView(TextView(this).apply {
-                    text = "Lv${sp.id}: ${sp.name} | Goal ${sp.goal} | SPD $startSpdStr"
-                    setTextColor(Color.WHITE)
-                    textSize = 10.5f
-                    typeface = Typeface.DEFAULT_BOLD
-                })
-                infoCol.addView(TextView(this).apply {
-                    text = sp.desc
-                    setTextColor(Color.parseColor("#cbd5e1"))
-                    textSize = 8.5f
-                })
-                infoCol.addView(TextView(this).apply {
-                    text = when {
-                        completed -> "GOAL COMPLETED - Next Unlocked"
-                        unlocked -> "UNLOCKED - Complete Goal ${sp.goal} to Unlock Next"
-                        else -> "LOCKED - Complete Previous Goal First"
-                    }
-                    setTextColor(if (unlocked) Color.parseColor("#00ff88") else Color.parseColor("#ff4444"))
-                    textSize = 9f
-                })
-                card.addView(infoCol)
 
-                card.addView(Button(this).apply {
-                    text = if (unlocked) "PLAY" else "LOCKED"
-                    setTextColor(if (unlocked) Color.BLACK else Color.WHITE)
-                    textSize = 9.5f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setPadding(dp(11), dp(6), dp(11), dp(6))
-                    background = makeBoxDrawable(
-                        if (unlocked) "#00ff88" else "#444444",
-                        if (unlocked) "#00ff88" else "#444444",
-                        18f,
-                        0
-                    )
-                    setOnClickListener {
-                        if (unlocked) {
-                            closePanel(returnToDrawer = false)
-                            switchToRealSnakeMode(idx, autoBegin = true)
-                        } else {
-                            showSimpleDialog("Level Locked", "Complete the previous snake goal to unlock Lv${sp.id}: ${sp.name}.")
-                        }
-                    }
-                })
-                body.addView(card)
+                body.addView(pairRow)
+                i += 2
             }
         }
     }
 
+    private fun buildRealLevelBoxCard(idx: Int): LinearLayout {
+        val sp = realSnakeSpeciesList[idx]
+        val unlocked = isRealSpeciesUnlocked(idx)
+        val completed = prefs.getBoolean("realSpDone_$idx", false)
+        val isCurrentPlaying = playMode == PlayMode.REAL_30 && currentRealSpeciesIdx == idx
+        val coinCost = realSnakeUnlockCoinCost(sp.id)
+
+        val borderHex = when {
+            isCurrentPlaying -> "#00ffff"
+            unlocked -> "#00ff88"
+            else -> "#ff5555"
+        }
+
+        val card = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(9), dp(8), dp(9), dp(8))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#141422"), Color.parseColor("#1d1d33"))
+            ).apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(if (isCurrentPlaying) 3 else 2), Color.parseColor(borderHex))
+            }
+        }
+
+        val topRow = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(4)
+            }
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val swatch = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(11), dp(11)).apply {
+                rightMargin = dp(6)
+            }
+            background = GradientDrawable().apply {
+                setColor(sp.c1)
+                cornerRadius = dp(6).toFloat()
+                setStroke(dp(1), sp.c2)
+            }
+        }
+        topRow.addView(swatch)
+
+        topRow.addView(TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            text = "LV ${sp.id}"
+            setTextColor(if (isCurrentPlaying) Color.CYAN else Color.WHITE)
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+
+        val badgeText = when {
+            isCurrentPlaying -> "ACTIVE"
+            completed -> "DONE"
+            unlocked -> "OPEN"
+            else -> "LOCK"
+        }
+        val badgeColor = when {
+            isCurrentPlaying -> "#00ffff"
+            completed -> "#00ff88"
+            unlocked -> "#ffeb3b"
+            else -> "#ff5555"
+        }
+        topRow.addView(TextView(this).apply {
+            text = badgeText
+            setTextColor(Color.BLACK)
+            textSize = 7.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(5), dp(1), dp(5), dp(1))
+            background = makeBoxDrawable(badgeColor, badgeColor, 6f, 0)
+        })
+        card.addView(topRow)
+
+        card.addView(TextView(this).apply {
+            text = sp.name
+            setTextColor(Color.WHITE)
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+        })
+
+        val startSpdStr = String.format(Locale.US, "%.1f", sp.speed)
+        card.addView(TextView(this).apply {
+            text = "Goal ${sp.goal} • SPD $startSpdStr"
+            setTextColor(Color.parseColor("#cbd5e1"))
+            textSize = 8f
+            setPadding(0, dp(1), 0, dp(4))
+        })
+
+        val statusLine = when {
+            isCurrentPlaying -> "Currently Playing Lv${sp.id}"
+            completed -> "Goal Done • Buy Next ($coinCost)"
+            unlocked -> "Unlocked • Goal ${sp.goal}"
+            else -> "Locked • Buy $coinCost Coins"
+        }
+        card.addView(TextView(this).apply {
+            text = statusLine
+            setTextColor(if (unlocked) Color.parseColor("#00ff88") else Color.parseColor("#ffaa44"))
+            textSize = 7.8f
+            setPadding(0, 0, 0, dp(5))
+        })
+
+        val btnLabel = when {
+            isCurrentPlaying -> "PLAYING"
+            unlocked -> "PLAY"
+            else -> "UNLOCK $coinCost"
+        }
+        val btnBg = when {
+            isCurrentPlaying -> "#00ffff"
+            unlocked -> "#00ff88"
+            else -> "#ff9900"
+        }
+
+        card.addView(Button(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28))
+            text = btnLabel
+            setTextColor(Color.BLACK)
+            textSize = 8.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, 0)
+            background = makeBoxDrawable(btnBg, btnBg, 8f, 0)
+            setOnClickListener {
+                if (unlocked) {
+                    closePanel(returnToDrawer = false)
+                    switchToRealSnakeMode(idx, autoBegin = true)
+                } else if (coins >= coinCost) {
+                    updateCoins(coins - coinCost)
+                    prefs.edit().putBoolean("realSpUnlock_$idx", true).apply()
+                    closePanel(returnToDrawer = false)
+                    switchToRealSnakeMode(idx, autoBegin = true)
+                } else {
+                    showSimpleDialog(
+                        "Locked Level ${sp.id} (${sp.name})",
+                        "Complete previous goal or unlock with $coinCost Coins.
+You have $coins Coins."
+                    )
+                }
+            }
+        })
+
+        return card
+    }
+
     private fun openSettingsPanel(source: DrawerSource = DrawerSource.NONE) {
         pauseActiveMode()
-        showPanel(title = "SETTINGS & PRIVACY POLICY - ${GameData.GAME_NAME}", source = source) { body ->
+        showPanel(title = "SETTINGS & GAME INFO - ${GameData.GAME_NAME}", source = source) { body ->
+            val realUnlockedCount = highestUnlockedRealSpeciesCount()
+            val curRealNo = currentRealSpeciesIdx + 1
             body.addView(makeInfoCard(
                 title = "${GameData.GAME_NAME.uppercase()} - ${GameData.BRAND}",
                 lines = listOf(
                     "ID: $playerId",
-                    "Lv: $currentLevel | Coin: $coins | Best: $highScore"
+                    "Classic: Lv $currentLevel / 15 | Real World: Lv $curRealNo / 30 (Unlocked $realUnlockedCount/30)",
+                    "Coin: $coins | Best: $highScore"
                 ),
                 borderHex = "#00ffff",
                 titleHex = "#00ffff"
@@ -1073,9 +1191,9 @@ class MainActivity : AppCompatActivity() {
                     "• Game: ${GameData.GAME_NAME} (${GameData.BRAND})",
                     "• Studio: ${GameData.STUDIO} | Developer: ${GameData.DEVELOPER}",
                     "• Age Rating: Everyone (3+)",
-                    "• Local Storage: Coins, scores, levels, and settings stay saved on your device.",
-                    "• Ads: Banner and rewarded ads are served via Start.io.",
-                    "• Permissions: Internet & network access are used for ads and updates, and vibrate/notifications are only for gameplay feedback."
+                    "• Modes: 15 Classic Snake levels + 30 Real Snake World species levels with custom skins, shop items & spin wheel.",
+                    "• Local Storage: Coins, high scores, unlocked levels, shop items, and settings stay saved locally on your device.",
+                    "• Permissions: Network access is used for online features/updates, and vibrate/notifications are used only for gameplay feedback."
                 ),
                 borderHex = "#00ff88",
                 titleHex = "#00ff88"
@@ -1442,10 +1560,13 @@ class MainActivity : AppCompatActivity() {
     private fun openProfilePanel() {
         pauseActiveMode()
         showPanel(title = "PLAYER PROFILE & SGS ID", source = DrawerSource.NONE) { body ->
+            val realUnlockedCount = highestUnlockedRealSpeciesCount()
+            val curRealNo = currentRealSpeciesIdx + 1
             body.addView(makeInfoCard(
                 title = "SGS PLAYER ID: $playerId",
                 lines = listOf(
-                    "Current Level: Lv $currentLevel / 15",
+                    "Classic Snake: Lv $currentLevel / 15",
+                    "Real Snake World: Lv $curRealNo / 30 (Unlocked $realUnlockedCount/30 | Left ${30 - realUnlockedCount})",
                     "Coins: $coins | High Score: $highScore",
                     "Status: Secure ID - Locked & Protected"
                 ),
@@ -1461,6 +1582,7 @@ class MainActivity : AppCompatActivity() {
         }
         panelContainer.removeAllViews()
         panelContainer.visibility = View.VISIBLE
+        panelContainer.setBackgroundColor(Color.argb(215, 5, 8, 16))
 
         val sheet = LinearLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -1468,8 +1590,8 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(112), 0, dp(16))
-            setBackgroundColor(Color.parseColor("#080810"))
+            setPadding(dp(10), dp(116), dp(10), dp(18))
+            setBackgroundColor(Color.TRANSPARENT)
         }
 
         val header = LinearLayout(this).apply {
@@ -1654,32 +1776,40 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun makeToggleRow(label: String, enabled: Boolean, onClick: () -> Unit): LinearLayout {
+        val accentHex = when (label) {
+            "Sound Effects" -> "#00ffff"
+            "Vibration" -> "#00ff88"
+            "Trail Effect" -> "#ff9900"
+            else -> "#ffeb3b"
+        }
         return LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(7)
+                topMargin = dp(3)
+                bottomMargin = dp(10)
             }
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = makeBoxDrawable("#111111", "#222222", 10f, 1)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = makeBoxDrawable("#141926", accentHex, 12f, 1)
 
             addView(TextView(this@MainActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = label
-                setTextColor(Color.WHITE)
-                textSize = 10.5f
+                setTextColor(Color.parseColor(accentHex))
+                textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
             })
             addView(Button(this@MainActivity).apply {
                 text = if (enabled) "ON" else "OFF"
                 setTextColor(if (enabled) Color.BLACK else Color.WHITE)
                 textSize = 9.5f
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(12), dp(5), dp(12), dp(5))
+                setPadding(dp(14), dp(5), dp(14), dp(5))
                 background = makeBoxDrawable(
-                    if (enabled) "#ffeb3b" else "#444444",
-                    if (enabled) "#ffeb3b" else "#444444",
+                    if (enabled) accentHex else "#333846",
+                    if (enabled) accentHex else "#555b6e",
                     18f,
-                    0
+                    1
                 )
                 setOnClickListener { onClick() }
             })
