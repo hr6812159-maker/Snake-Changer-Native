@@ -1,0 +1,558 @@
+package com.sadiastudio.snakechanger
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PointF
+import android.graphics.RectF
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import android.media.ToneGenerator
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.util.AttributeSet
+import android.view.View
+import kotlin.math.PI
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.random.Random
+
+class RealSnakeModeView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : View(context, attrs) {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var isRunning = false
+    private var paused = false
+    private var waiting = true
+    private var isGameOver = false
+    private var levelCompleted = false
+
+    private var speciesIndex = 0
+    private var eatenCount = 0
+    private var score = 0
+    private var normalFoodCount = 0
+    private var snakeLen = 18
+    private var wavePhase = 0f
+    private val tongueTickRef = floatArrayOf(0f)
+
+    private var dirX = 1f
+    private var dirY = 0f
+    private var targetDirX = 1f
+    private var targetDirY = 0f
+
+    private var path: MutableList<PointF> = mutableListOf()
+    private var foodPos: PointF = PointF(260f, 120f)
+    private var specialFoodPos: PointF? = null
+
+    private var soundOn = true
+    private var vibOn = true
+    private var trailOn = true
+    private var trailPoints: MutableList<PointF> = mutableListOf()
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+    }
+
+    var onHudChanged: ((score: Int, eaten: Int, goal: Int, speciesNo: Int, speciesName: String) -> Unit)? = null
+    var onCoinsEarned: ((amount: Int, isSpecial: Boolean) -> Unit)? = null
+    var onGameOver: ((finalScore: Int, speciesNo: Int) -> Unit)? = null
+    var onLevelCompleted: ((speciesNo: Int, speciesName: String, hasNext: Boolean) -> Unit)? = null
+
+    private val loopRunnable = object : Runnable {
+        override fun run() {
+            if (isRunning && !paused && !waiting && !isGameOver && !levelCompleted) {
+                stepFrame()
+                invalidate()
+                if (isRunning && !paused && !waiting && !isGameOver && !levelCompleted) {
+                    handler.postDelayed(this, 16L)
+                }
+            }
+        }
+    }
+
+    init {
+        resetSpeciesState(startWaiting = true)
+    }
+
+    fun getCurrentSpecies(): Species =
+        realSnakeSpeciesList[speciesIndex.coerceIn(0, realSnakeSpeciesList.lastIndex)]
+
+    fun getCurrentSpeciesIndex(): Int = speciesIndex
+
+    fun getCurrentScore(): Int = score
+
+    fun configureSettings(sound: Boolean, vib: Boolean, trailEnabled: Boolean) {
+        soundOn = sound
+        vibOn = vib
+        trailOn = trailEnabled
+        if (!trailOn) {
+            trailPoints.clear()
+        }
+        invalidate()
+    }
+
+    fun selectSpecies(index: Int, autoBegin: Boolean = false) {
+        speciesIndex = index.coerceIn(0, realSnakeSpeciesList.lastIndex)
+        startNewMatch(autoBegin = autoBegin)
+    }
+
+    fun startNewMatch(autoBegin: Boolean = false) {
+        stopLoop()
+        resetSpeciesState(startWaiting = !autoBegin)
+        if (autoBegin) {
+            waiting = false
+            paused = false
+            isGameOver = false
+            levelCompleted = false
+            isRunning = true
+            playSpeciesTone(440, 85, ToneGenerator.TONE_PROP_BEEP)
+            handler.postDelayed(loopRunnable, 16L)
+        }
+        notifyHud()
+        invalidate()
+    }
+
+    fun steer(dir: GameView.Direction) {
+        val (nx, ny) = when (dir) {
+            GameView.Direction.UP -> 0f to -1f
+            GameView.Direction.DOWN -> 0f to 1f
+            GameView.Direction.LEFT -> -1f to 0f
+            GameView.Direction.RIGHT -> 1f to 0f
+        }
+        if (nx + dirX == 0f && ny + dirY == 0f) return
+        targetDirX = nx
+        targetDirY = ny
+    }
+
+    fun togglePauseMatch() {
+        when {
+            levelCompleted -> {
+                val nextIdx = speciesIndex + 1
+                if (nextIdx < realSnakeSpeciesList.size) {
+                    selectSpecies(nextIdx, autoBegin = true)
+                } else {
+                    startNewMatch(autoBegin = true)
+                }
+            }
+            isGameOver -> startNewMatch(autoBegin = true)
+            waiting || paused -> resumeMatch()
+            else -> pauseMatch()
+        }
+    }
+
+    fun pauseMatch() {
+        if (isGameOver || levelCompleted) return
+        paused = true
+        isRunning = false
+        handler.removeCallbacks(loopRunnable)
+        invalidate()
+    }
+
+    fun resumeMatch() {
+        if (isGameOver || levelCompleted) return
+        waiting = false
+        paused = false
+        isRunning = true
+        handler.removeCallbacks(loopRunnable)
+        playSpeciesTone(660, 70, ToneGenerator.TONE_PROP_BEEP)
+        notifyHud()
+        handler.postDelayed(loopRunnable, 16L)
+        invalidate()
+    }
+
+    fun stopLoop() {
+        isRunning = false
+        handler.removeCallbacks(loopRunnable)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0) {
+            resetSpeciesState(startWaiting = waiting || !isRunning)
+            invalidate()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        stopLoop()
+    }
+
+    private fun resetSpeciesState(startWaiting: Boolean) {
+        val sp = getCurrentSpecies()
+        val w = if (width > 0) width.toFloat() else 600f
+        val h = if (height > 0) height.toFloat() else 360f
+        val pad = max(24f, sp.thick * 2f)
+
+        val startX = (w * 0.28f).coerceIn(pad, w - pad)
+        val startY = (h * 0.5f).coerceIn(pad, h - pad)
+
+        dirX = 1f
+        dirY = 0f
+        targetDirX = 1f
+        targetDirY = 0f
+
+        snakeLen = 18
+        eatenCount = 0
+        score = 0
+        normalFoodCount = 0
+        wavePhase = 0f
+        specialFoodPos = null
+        trailPoints.clear()
+        isGameOver = false
+        levelCompleted = false
+        waiting = startWaiting
+        paused = startWaiting
+
+        path = MutableList(max(80, snakeLen * 8)) { idx ->
+            PointF((startX - idx * 3f).coerceAtLeast(pad * 0.5f), startY)
+        }
+        placeNormalFood(w, h)
+        notifyHud()
+    }
+
+    private fun placeNormalFood(w: Float, h: Float) {
+        val pad = max(26f, getCurrentSpecies().thick * 2.2f)
+        val minX = pad
+        val maxX = max(minX + 20f, w - pad)
+        val minY = pad
+        val maxY = max(minY + 20f, h - pad)
+        foodPos = PointF(
+            Random.nextFloat() * (maxX - minX) + minX,
+            Random.nextFloat() * (maxY - minY) + minY
+        )
+    }
+
+    private fun placeSpecialFood(w: Float, h: Float) {
+        val pad = max(30f, getCurrentSpecies().thick * 2.4f)
+        val minX = pad
+        val maxX = max(minX + 20f, w - pad)
+        val minY = pad
+        val maxY = max(minY + 20f, h - pad)
+        specialFoodPos = PointF(
+            Random.nextFloat() * (maxX - minX) + minX,
+            Random.nextFloat() * (maxY - minY) + minY
+        )
+    }
+
+    private fun stepFrame() {
+        if (width <= 0 || height <= 0) return
+        val sp = getCurrentSpecies()
+        val w = width.toFloat()
+        val h = height.toFloat()
+
+        val turnLerp = 0.22f
+        dirX += (targetDirX - dirX) * turnLerp
+        dirY += (targetDirY - dirY) * turnLerp
+        val norm = hypot(dirX, dirY).coerceAtLeast(0.001f)
+        dirX /= norm
+        dirY /= norm
+
+        val head = path.first()
+        val nextX = head.x + dirX * sp.speed
+        val nextY = head.y + dirY * sp.speed
+        wavePhase += 0.22f + sp.speed * 0.03f
+
+        if (trailOn) {
+            trailPoints.add(0, PointF(nextX, nextY))
+            while (trailPoints.size > 14) {
+                trailPoints.removeAt(trailPoints.lastIndex)
+            }
+        }
+
+        val margin = max(8f, sp.thick * 0.85f)
+        if (nextX < margin || nextX > w - margin || nextY < margin || nextY > h - margin) {
+            isGameOver = true
+            paused = true
+            waiting = true
+            stopLoop()
+            playSpeciesTone(180, 320, ToneGenerator.TONE_SUP_ERROR)
+            vibrate(85)
+            onGameOver?.invoke(score, sp.id)
+            return
+        }
+
+        path.add(0, PointF(nextX, nextY))
+        val maxPathPts = max(120, snakeLen * 10)
+        while (path.size > maxPathPts) {
+            path.removeAt(path.lastIndex)
+        }
+
+        val hitRadius = max(16f, sp.thick * 1.25f)
+
+        specialFoodPos?.let { spFood ->
+            if (hypot(nextX - spFood.x, nextY - spFood.y) <= hitRadius + 4f) {
+                score += 1
+                eatenCount += 1
+                snakeLen += 2
+                normalFoodCount = 0
+                specialFoodPos = null
+                playSpeciesTone(1180, 160, ToneGenerator.TONE_PROP_ACK)
+                vibrate(45)
+                onCoinsEarned?.invoke(GameData.SPECIAL_COIN_EARN, true)
+                checkGoalOrContinue(w, h, sp)
+                notifyHud()
+                return
+            }
+        }
+
+        if (hypot(nextX - foodPos.x, nextY - foodPos.y) <= hitRadius) {
+            score += 1
+            eatenCount += 1
+            snakeLen += 1
+            normalFoodCount += 1
+            if (normalFoodCount % 10 == 0) {
+                placeSpecialFood(w, h)
+            }
+            placeNormalFood(w, h)
+            playSpeciesTone(780, 90, ToneGenerator.TONE_PROP_BEEP2)
+            vibrate(20)
+            onCoinsEarned?.invoke(GameData.FOOD_EARN, false)
+            checkGoalOrContinue(w, h, sp)
+        }
+
+        notifyHud()
+    }
+
+    private fun checkGoalOrContinue(w: Float, h: Float, sp: Species) {
+        if (eatenCount >= sp.goal) {
+            levelCompleted = true
+            paused = true
+            stopLoop()
+            playSpeciesTone(980, 220, ToneGenerator.TONE_PROP_ACK)
+            vibrate(60)
+            val hasNext = speciesIndex < realSnakeSpeciesList.lastIndex
+            onLevelCompleted?.invoke(sp.id, sp.name, hasNext)
+        } else if (foodPos.x <= 0f || foodPos.x >= w || foodPos.y <= 0f || foodPos.y >= h) {
+            placeNormalFood(w, h)
+        }
+    }
+
+    private fun notifyHud() {
+        val sp = getCurrentSpecies()
+        onHudChanged?.invoke(score, eatenCount, sp.goal, sp.id, sp.name)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (width <= 0 || height <= 0) return
+
+        val sp = getCurrentSpecies()
+        canvas.drawColor(Color.parseColor("#060b14"))
+
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.2f
+        paint.color = Color.argb(22, 148, 163, 184)
+        val gridStep = max(24f, min(width, height) / 8f)
+        var gx = gridStep
+        while (gx < width) {
+            canvas.drawLine(gx, 0f, gx, height.toFloat(), paint)
+            gx += gridStep
+        }
+        var gy = gridStep
+        while (gy < height) {
+            canvas.drawLine(0f, gy, width.toFloat(), gy, paint)
+            gy += gridStep
+        }
+
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 3f
+        paint.color = sp.c1
+        canvas.drawRect(1.5f, 1.5f, width.toFloat() - 1.5f, height.toFloat() - 1.5f, paint)
+
+        if (trailOn && trailPoints.isNotEmpty()) {
+            trailPoints.forEachIndexed { idx, pt ->
+                paint.reset()
+                paint.isAntiAlias = true
+                paint.style = Paint.Style.FILL
+                paint.color = sp.c2
+                paint.alpha = max(18, 95 - idx * 6)
+                canvas.drawCircle(pt.x, pt.y, max(2f, sp.thick * 0.22f), paint)
+            }
+        }
+
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.color = sp.eye
+        canvas.drawCircle(foodPos.x, foodPos.y, 7.5f, paint)
+        paint.color = Color.WHITE
+        canvas.drawCircle(foodPos.x - 2f, foodPos.y - 2f, 2.2f, paint)
+
+        specialFoodPos?.let { spt ->
+            paint.reset()
+            paint.isAntiAlias = true
+            paint.style = Paint.Style.FILL
+            paint.color = Color.parseColor("#ffcc00")
+            canvas.drawCircle(spt.x, spt.y, 10f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f
+            paint.color = Color.WHITE
+            canvas.drawCircle(spt.x, spt.y, 11.5f, paint)
+
+            textPaint.color = Color.BLACK
+            textPaint.textSize = 8.5f
+            textPaint.isFakeBoldText = true
+            canvas.drawText("SGS", spt.x, spt.y + 3f, textPaint)
+        }
+
+        drawRealSnake(
+            canvas = canvas,
+            sp = sp,
+            path = path,
+            snakeLen = snakeLen,
+            wavePhase = wavePhase,
+            tongueTickRef = tongueTickRef,
+            dirX = dirX,
+            dirY = dirY
+        )
+
+        if (levelCompleted) {
+            drawStatusBox(
+                canvas = canvas,
+                title = "${sp.name} GOAL COMPLETE!",
+                subtitle = "PRESS OK FOR NEXT SNAKE",
+                accent = Color.parseColor("#00ff88")
+            )
+        } else if (isGameOver) {
+            drawStatusBox(
+                canvas = canvas,
+                title = "GAME OVER - ${sp.name}",
+                subtitle = "EATEN: $eatenCount/${sp.goal} | PRESS OK TO RETRY",
+                accent = Color.parseColor("#ff5555")
+            )
+        } else if (waiting) {
+            drawStatusBox(
+                canvas = canvas,
+                title = "LV${sp.id}: ${sp.name} (GOAL ${sp.goal})",
+                subtitle = "PRESS OK OR PLAY TO SLITHER",
+                accent = sp.c2
+            )
+        } else if (paused) {
+            drawStatusBox(
+                canvas = canvas,
+                title = "PAUSED - ${sp.name}",
+                subtitle = "PRESS OK TO RESUME",
+                accent = Color.CYAN
+            )
+        }
+    }
+
+    private fun drawStatusBox(canvas: Canvas, title: String, subtitle: String, accent: Int) {
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(195, 5, 10, 20)
+        val boxW = width * 0.86f
+        val boxH = min(height * 0.56f, 112f)
+        val left = (width - boxW) * 0.5f
+        val top = (height - boxH) * 0.5f
+        canvas.drawRoundRect(RectF(left, top, left + boxW, top + boxH), 14f, 14f, paint)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2f
+        paint.color = accent
+        canvas.drawRoundRect(RectF(left, top, left + boxW, top + boxH), 14f, 14f, paint)
+
+        textPaint.color = accent
+        textPaint.isFakeBoldText = true
+        textPaint.textSize = max(12f, min(width, height) * 0.08f)
+        canvas.drawText(title, width * 0.5f, top + boxH * 0.42f, textPaint)
+
+        textPaint.color = Color.parseColor("#ffeb3b")
+        textPaint.textSize = max(10f, min(width, height) * 0.06f)
+        canvas.drawText(subtitle, width * 0.5f, top + boxH * 0.72f, textPaint)
+    }
+
+    private fun playSpeciesTone(baseFreq: Int, durationMs: Int, fallbackTone: Int) {
+        if (!soundOn) return
+        Thread {
+            try {
+                val sampleRate = 22050
+                val numSamples = ((sampleRate * durationMs) / 1000.0).toInt().coerceAtLeast(220)
+                val pcm = ShortArray(numSamples)
+                val pitchFactor = 1.0 + (speciesIndex * 0.06)
+                val freq = (baseFreq * pitchFactor).coerceIn(160.0, 2200.0)
+                val useSquare = speciesIndex % 2 == 1
+
+                for (i in 0 until numSamples) {
+                    val t = i.toDouble() / sampleRate.toDouble()
+                    val phase = 2.0 * PI * freq * t
+                    val wave = if (useSquare) {
+                        if (sin(phase) >= 0.0) 0.55 else -0.55
+                    } else {
+                        sin(phase) * 0.75
+                    }
+                    pcm[i] = (wave * Short.MAX_VALUE * 0.4).toInt().toShort()
+                }
+
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+
+                track.write(pcm, 0, pcm.size)
+                track.play()
+                Thread.sleep(durationMs.toLong() + 35L)
+                track.stop()
+                track.release()
+            } catch (_: Exception) {
+                try {
+                    val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 75)
+                    tg.startTone(fallbackTone, durationMs)
+                    handler.postDelayed({ tg.release() }, durationMs.toLong() + 45L)
+                } catch (_: Exception) {
+                }
+            }
+        }.start()
+    }
+
+    private fun vibrate(ms: Long) {
+        if (!vibOn) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                val v = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    v?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    v?.vibrate(ms)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+}
