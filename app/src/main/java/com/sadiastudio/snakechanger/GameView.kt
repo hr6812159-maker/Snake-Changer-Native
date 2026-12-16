@@ -11,6 +11,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.ToneGenerator
 import android.os.Build
@@ -22,6 +23,7 @@ import android.os.VibratorManager
 import android.util.AttributeSet
 import android.view.View
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -121,7 +123,7 @@ class RealSnakeView @JvmOverloads constructor(
             Direction.UP -> (-PI / 2.0).toFloat()
         }
         val diff = normalizeAngle(desired - angle)
-        if (kotlin.math.abs(diff) < (PI * 0.85).toFloat()) {
+        if (abs(diff) < (PI * 0.85).toFloat()) {
             targetAngle = angle + diff
         }
         invalidate()
@@ -239,18 +241,16 @@ class RealSnakeView @JvmOverloads constructor(
         }
 
         val eatRadius = max(22f, species.thick * 1.45f)
-        spCheck@ {
-            val sp = specialFood ?: return@spCheck
-            if (hypot((headX - sp.x).toDouble(), (headY - sp.y).toDouble()) <= eatRadius) {
-                score += 1
-                segCount = min(56, segCount + 2)
-                specialFood = null
-                normalCount = 0
-                playSpeciesTone(species.specialToneFreq, 150, isSpecial = true)
-                vibrate(45)
-                onCoinsEarned?.invoke(GameData.SPECIAL_COIN_EARN, true)
-                notifyHud()
-            }
+        val sp = specialFood
+        if (sp != null && hypot((headX - sp.x).toDouble(), (headY - sp.y).toDouble()) <= eatRadius) {
+            score += 1
+            segCount = min(56, segCount + 2)
+            specialFood = null
+            normalCount = 0
+            playSpeciesTone(species.specialToneFreq, 150, isSpecial = true)
+            vibrate(45)
+            onCoinsEarned?.invoke(GameData.SPECIAL_COIN_EARN, true)
+            notifyHud()
         }
 
         if (hypot((headX - food.x).toDouble(), (headY - food.y).toDouble()) <= eatRadius) {
@@ -294,7 +294,6 @@ class RealSnakeView @JvmOverloads constructor(
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
 
-        // Subtle terrain rings in large arena
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.5f
         paint.color = parseColorSafe(species.controlBorderHex, Color.GREEN)
@@ -311,12 +310,10 @@ class RealSnakeView @JvmOverloads constructor(
             gy += stepGrid
         }
 
-        // Arena border tinted to species color
         paint.alpha = 220
         paint.strokeWidth = 4f
         canvas.drawRect(2f, 2f, w - 2f, h - 2f, paint)
 
-        // Draw species-colored food & special coin
         drawFoodItem(canvas, food.x, food.y, max(9f, species.thick * 0.65f), parseColorSafe(species.foodHex, Color.YELLOW), isSpecial = false)
         specialFood?.let { sp ->
             drawFoodItem(canvas, sp.x, sp.y, max(12f, species.thick * 0.85f), parseColorSafe(species.specialHex, Color.CYAN), isSpecial = true)
@@ -371,7 +368,7 @@ class RealSnakeView @JvmOverloads constructor(
         for (i in 1 until path.size) {
             val cur = path[i]
             val d = hypot((cur.x - prev.x).toDouble(), (cur.y - prev.y).toDouble()).toFloat()
-            if (d > 45f) break // wrap boundary jump guard
+            if (d > 45f) break
             accum += d
             if (accum >= segSpacing) {
                 sampledPts.add(PathPt(cur.x, cur.y))
@@ -381,7 +378,6 @@ class RealSnakeView @JvmOverloads constructor(
             prev = cur
         }
 
-        // Draw from tail to neck
         for (idx in sampledPts.lastIndex downTo 1) {
             val pt = sampledPts[idx]
             val prevPt = sampledPts[idx - 1]
@@ -404,7 +400,6 @@ class RealSnakeView @JvmOverloads constructor(
             paint.color = if (idx % 2 == 0) c1 else c2
             canvas.drawCircle(sx, sy, rad, paint)
 
-            // Species body patterns
             when (species.pattern) {
                 "blotch" -> {
                     if (idx % 3 == 0) {
@@ -452,7 +447,6 @@ class RealSnakeView @JvmOverloads constructor(
                 }
             }
 
-            // Rattle tail vibration
             if (species.tail == "rattle" && idx >= sampledPts.size - 3) {
                 val vib = sin((tickCounter * 1.4f).toDouble()).toFloat() * 3.5f
                 paint.style = Paint.Style.FILL
@@ -461,7 +455,6 @@ class RealSnakeView @JvmOverloads constructor(
             }
         }
 
-        // Flickering forked tongue
         if (tickCounter % 18 < 9) {
             val tongueLen = species.thick * 1.15f
             val txStart = headX + cos(angle.toDouble()).toFloat() * (species.thick * 0.65f)
@@ -491,7 +484,6 @@ class RealSnakeView @JvmOverloads constructor(
             )
         }
 
-        // Realistic Head (oval, viper, cobra) + slit eyes
         canvas.save()
         canvas.translate(headX, headY)
         canvas.rotate(Math.toDegrees(angle.toDouble()).toFloat())
@@ -520,7 +512,6 @@ class RealSnakeView @JvmOverloads constructor(
             }
         }
 
-        // Slit eyes
         val eyeX = hr * 0.28f
         val eyeY = hr * 0.48f
         val eyeR = max(2.2f, hr * 0.24f)
@@ -615,11 +606,11 @@ class RealSnakeView @JvmOverloads constructor(
                 track.release()
             } catch (_: Exception) {
                 try {
-                    val tg = ToneGenerator(
-                        AudioManager.STREAM_MUSIC,
-                        75
+                    val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 75)
+                    tg.startTone(
+                        if (isSpecial) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP,
+                        durationMs
                     )
-                    tg.startTone(if (isSpecial) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP, durationMs)
                     handler.postDelayed({ tg.release() }, durationMs.toLong() + 40L)
                 } catch (_: Exception) {
                 }
