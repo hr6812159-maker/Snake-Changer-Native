@@ -43,6 +43,24 @@ class RealSnakeModeView @JvmOverloads constructor(
 
     private var speciesIndex = 0
     private var eatenCount = 0
+    private val realPrefs by lazy {
+        context.getSharedPreferences("sgs_snake_changer_prefs", Context.MODE_PRIVATE)
+    }
+
+    fun getSavedBestForSpecies(idx: Int): Int {
+        val safeIdx = idx.coerceIn(0, realSnakeSpeciesList.lastIndex)
+        return realPrefs.getInt("realSpBest_$safeIdx", 0)
+    }
+
+    fun getSavedBestForCurrentSpecies(): Int = getSavedBestForSpecies(speciesIndex)
+
+    private fun recordProgressIfHigher() {
+        val safeIdx = speciesIndex.coerceIn(0, realSnakeSpeciesList.lastIndex)
+        val prevBest = realPrefs.getInt("realSpBest_$safeIdx", 0)
+        if (eatenCount > prevBest) {
+            realPrefs.edit().putInt("realSpBest_$safeIdx", eatenCount).apply()
+        }
+    }
     private var score = 0
     private var normalFoodCount = 0
     private var snakeLen = 18
@@ -300,6 +318,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             if (hypot(nextX - spFood.x, nextY - spFood.y) <= hitRadius + 6f) {
                 score += 1
                 eatenCount += 1
+                recordProgressIfHigher()
                 snakeLen += 2
                 normalFoodCount = 0
                 specialFoodPos = null
@@ -315,6 +334,7 @@ class RealSnakeModeView @JvmOverloads constructor(
         if (hypot(nextX - foodPos.x, nextY - foodPos.y) <= hitRadius) {
             score += 1
             eatenCount += 1
+            recordProgressIfHigher()
             snakeLen += 1
             normalFoodCount += 1
             if (normalFoodCount % 10 == 0) {
@@ -346,7 +366,8 @@ class RealSnakeModeView @JvmOverloads constructor(
 
     private fun notifyHud() {
         val sp = getCurrentSpecies()
-        onHudChanged?.invoke(score, eatenCount, sp.goal, sp.id, sp.name, getActiveSpeed())
+        val bestProgress = maxOf(eatenCount, getSavedBestForCurrentSpecies())
+        onHudChanged?.invoke(score, bestProgress, sp.goal, sp.id, sp.name, getActiveSpeed())
     }
 
     override fun onDraw(canvas: Canvas) {
