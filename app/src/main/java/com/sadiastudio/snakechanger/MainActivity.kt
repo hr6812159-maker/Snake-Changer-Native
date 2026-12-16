@@ -1059,8 +1059,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     showSimpleDialog(
                         "Locked Level ${sp.id} (${sp.name})",
-                        "Complete previous goal or unlock with $coinCost Coins.
-You have $coins Coins."
+                        "Complete previous goal or unlock with $coinCost Coins.\nYou have $coins Coins."
                     )
                 }
             }
