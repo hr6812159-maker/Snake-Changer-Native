@@ -1,5 +1,7 @@
 package com.sadiastudio.snakechanger
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
@@ -948,15 +950,17 @@ class MainActivity : AppCompatActivity() {
     private fun openSettingsPanel(source: DrawerSource = DrawerSource.NONE) {
         pauseCurrentGame()
         showPanel(title = "SETTINGS & PRIVACY POLICY - ${GameData.GAME_NAME}", source = source) { body ->
-            body.addView(makeInfoCard(
-                title = "${GameData.GAME_NAME.uppercase()} - ${GameData.BRAND}",
-                lines = listOf(
-                    "ID: $playerId",
-                    "Lv: $currentLevel | Coin: $coins | Best: $highScore"
-                ),
-                borderHex = "#00ffff",
-                titleHex = "#00ffff"
-            ))
+            body.addView(
+                makeInfoCard(
+                    title = "${GameData.GAME_NAME.uppercase()} - ${GameData.BRAND}",
+                    lines = listOf(
+                        "ID: $playerId",
+                        "Lv: $currentLevel | Coin: $coins | Best: $highScore"
+                    ),
+                    borderHex = "#00ffff",
+                    titleHex = "#00ffff"
+                )
+            )
 
             val rateCard = LinearLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1057,19 +1061,21 @@ class MainActivity : AppCompatActivity() {
             })
             body.addView(resetRow)
 
-            body.addView(makeInfoCard(
-                title = "Game Info & Privacy Policy",
-                lines = listOf(
-                    "• Game: ${GameData.GAME_NAME} (${GameData.BRAND})",
-                    "• Studio: ${GameData.STUDIO} | Developer: ${GameData.DEVELOPER}",
-                    "• Age Rating: Everyone (3+)",
-                    "• Local Storage: Coins, scores, levels, and settings stay saved on your device.",
-                    "• Ads: Banner and rewarded ads are served via Start.io.",
-                    "• Permissions: Internet & network access are used for ads and updates, and vibrate/notifications are only for gameplay feedback."
-                ),
-                borderHex = "#00ff88",
-                titleHex = "#00ff88"
-            ))
+            body.addView(
+                makeInfoCard(
+                    title = "Game Info & Privacy Policy",
+                    lines = listOf(
+                        "• Game: ${GameData.GAME_NAME} (${GameData.BRAND})",
+                        "• Studio: ${GameData.STUDIO} | Developer: ${GameData.DEVELOPER}",
+                        "• Age Rating: Everyone (3+)",
+                        "• Local Storage: Coins, scores, levels, and settings stay saved on your device.",
+                        "• Ads: Banner and rewarded ads are served via Start.io.",
+                        "• Permissions: Internet & network access are used for ads and updates, and vibrate/notifications are only for gameplay feedback."
+                    ),
+                    borderHex = "#00ff88",
+                    titleHex = "#00ff88"
+                )
+            )
         }
     }
 
@@ -1249,8 +1255,8 @@ class MainActivity : AppCompatActivity() {
                         wheelView.angleDeg = anim.animatedValue as Float
                         wheelView.invalidate()
                     }
-                    addListener(object : android.animation.AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
                             updateCoins(coins + reward)
                             resultText.text = "Won +$reward Coins! Total: $coins"
                             spinBtn.isEnabled = true
@@ -1313,113 +1319,121 @@ class MainActivity : AppCompatActivity() {
                 0 -> GameData.foodItems.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("fP", idx) || idx == 0
                     val equipped = selectedFood == idx
-                    body.addView(makeShopRow(
-                        title = "${item.name} - ${item.shape} - ${item.price} Coin",
-                        colorHex = item.colorHex,
-                        unlocked = unlocked,
-                        equipped = equipped,
-                        price = item.price
-                    ) {
-                        if (unlocked) {
-                            selectedFood = idx
-                            prefs.edit().putInt("sel_food", idx).apply()
-                            syncAllUi()
-                            openShopPanel(0, source)
-                        } else if (coins >= item.price) {
-                            updateCoins(coins - item.price)
-                            unlockItem("fP", idx)
-                            selectedFood = idx
-                            prefs.edit().putInt("sel_food", idx).apply()
-                            syncAllUi()
-                            openShopPanel(0, source)
-                        } else {
-                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                    body.addView(
+                        makeShopRow(
+                            title = "${item.name} - ${item.shape} - ${item.price} Coin",
+                            colorHex = item.colorHex,
+                            unlocked = unlocked,
+                            equipped = equipped,
+                            price = item.price
+                        ) {
+                            if (unlocked) {
+                                selectedFood = idx
+                                prefs.edit().putInt("sel_food", idx).apply()
+                                syncAllUi()
+                                openShopPanel(0, source)
+                            } else if (coins >= item.price) {
+                                updateCoins(coins - item.price)
+                                unlockItem("fP", idx)
+                                selectedFood = idx
+                                prefs.edit().putInt("sel_food", idx).apply()
+                                syncAllUi()
+                                openShopPanel(0, source)
+                            } else {
+                                showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                            }
                         }
-                    })
+                    )
                 }
 
                 1 -> GameData.bodyItems.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("bP", idx) || idx == 0
                     val equipped = selectedBody == idx
-                    body.addView(makeShopRow(
-                        title = "${item.name} - ${item.pattern} - ${item.price} Coin",
-                        colorHex = item.colorHex,
-                        unlocked = unlocked,
-                        equipped = equipped,
-                        price = item.price
-                    ) {
-                        if (unlocked) {
-                            selectedBody = idx
-                            prefs.edit().putInt("sel_body", idx).apply()
-                            syncAllUi()
-                            openShopPanel(1, source)
-                        } else if (coins >= item.price) {
-                            updateCoins(coins - item.price)
-                            unlockItem("bP", idx)
-                            selectedBody = idx
-                            prefs.edit().putInt("sel_body", idx).apply()
-                            syncAllUi()
-                            openShopPanel(1, source)
-                        } else {
-                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                    body.addView(
+                        makeShopRow(
+                            title = "${item.name} - ${item.pattern} - ${item.price} Coin",
+                            colorHex = item.colorHex,
+                            unlocked = unlocked,
+                            equipped = equipped,
+                            price = item.price
+                        ) {
+                            if (unlocked) {
+                                selectedBody = idx
+                                prefs.edit().putInt("sel_body", idx).apply()
+                                syncAllUi()
+                                openShopPanel(1, source)
+                            } else if (coins >= item.price) {
+                                updateCoins(coins - item.price)
+                                unlockItem("bP", idx)
+                                selectedBody = idx
+                                prefs.edit().putInt("sel_body", idx).apply()
+                                syncAllUi()
+                                openShopPanel(1, source)
+                            } else {
+                                showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                            }
                         }
-                    })
+                    )
                 }
 
                 2 -> GameData.fullBodies.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("fbP", idx) || idx == 0
                     val equipped = selectedFull == idx
-                    body.addView(makeShopRow(
-                        title = "${item.name} - ${item.pattern} - ${item.price} Coin",
-                        colorHex = item.dotHex,
-                        unlocked = unlocked,
-                        equipped = equipped,
-                        price = item.price
-                    ) {
-                        if (unlocked) {
-                            selectedFull = idx
-                            prefs.edit().putInt("sel_full", idx).apply()
-                            syncAllUi()
-                            openShopPanel(2, source)
-                        } else if (coins >= item.price) {
-                            updateCoins(coins - item.price)
-                            unlockItem("fbP", idx)
-                            selectedFull = idx
-                            prefs.edit().putInt("sel_full", idx).apply()
-                            syncAllUi()
-                            openShopPanel(2, source)
-                        } else {
-                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                    body.addView(
+                        makeShopRow(
+                            title = "${item.name} - ${item.pattern} - ${item.price} Coin",
+                            colorHex = item.dotHex,
+                            unlocked = unlocked,
+                            equipped = equipped,
+                            price = item.price
+                        ) {
+                            if (unlocked) {
+                                selectedFull = idx
+                                prefs.edit().putInt("sel_full", idx).apply()
+                                syncAllUi()
+                                openShopPanel(2, source)
+                            } else if (coins >= item.price) {
+                                updateCoins(coins - item.price)
+                                unlockItem("fbP", idx)
+                                selectedFull = idx
+                                prefs.edit().putInt("sel_full", idx).apply()
+                                syncAllUi()
+                                openShopPanel(2, source)
+                            } else {
+                                showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                            }
                         }
-                    })
+                    )
                 }
 
                 else -> GameData.heads.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("hP", idx) || idx == 0
                     val equipped = selectedHead == idx
-                    body.addView(makeShopRow(
-                        title = "Head ${item.name} ${item.emoji} - ${item.price} Coin",
-                        colorHex = item.colorHex,
-                        unlocked = unlocked,
-                        equipped = equipped,
-                        price = item.price
-                    ) {
-                        if (unlocked) {
-                            selectedHead = idx
-                            prefs.edit().putInt("sel_head", idx).apply()
-                            syncAllUi()
-                            openShopPanel(3, source)
-                        } else if (coins >= item.price) {
-                            updateCoins(coins - item.price)
-                            unlockItem("hP", idx)
-                            selectedHead = idx
-                            prefs.edit().putInt("sel_head", idx).apply()
-                            syncAllUi()
-                            openShopPanel(3, source)
-                        } else {
-                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                    body.addView(
+                        makeShopRow(
+                            title = "Head ${item.name} ${item.emoji} - ${item.price} Coin",
+                            colorHex = item.colorHex,
+                            unlocked = unlocked,
+                            equipped = equipped,
+                            price = item.price
+                        ) {
+                            if (unlocked) {
+                                selectedHead = idx
+                                prefs.edit().putInt("sel_head", idx).apply()
+                                syncAllUi()
+                                openShopPanel(3, source)
+                            } else if (coins >= item.price) {
+                                updateCoins(coins - item.price)
+                                unlockItem("hP", idx)
+                                selectedHead = idx
+                                prefs.edit().putInt("sel_head", idx).apply()
+                                syncAllUi()
+                                openShopPanel(3, source)
+                            } else {
+                                showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                            }
                         }
-                    })
+                    )
                 }
             }
         }
@@ -1428,16 +1442,18 @@ class MainActivity : AppCompatActivity() {
     private fun openProfilePanel() {
         pauseCurrentGame()
         showPanel(title = "PLAYER PROFILE & SGS ID", source = DrawerSource.NONE) { body ->
-            body.addView(makeInfoCard(
-                title = "SGS PLAYER ID: $playerId",
-                lines = listOf(
-                    "Current Level: Lv $currentLevel / 15 | Real Snake: R$currentRealSnakeLevel / 10",
-                    "Coins: $coins | High Score: $highScore",
-                    "Status: Secure ID - Locked & Protected"
-                ),
-                borderHex = "#00ffff",
-                titleHex = "#00ffff"
-            ))
+            body.addView(
+                makeInfoCard(
+                    title = "SGS PLAYER ID: $playerId",
+                    lines = listOf(
+                        "Current Level: Lv $currentLevel / 15 | Real Snake: R$currentRealSnakeLevel / 10",
+                        "Coins: $coins | High Score: $highScore",
+                        "Status: Secure ID - Locked & Protected"
+                    ),
+                    borderHex = "#00ffff",
+                    titleHex = "#00ffff"
+                )
+            )
         }
     }
 
