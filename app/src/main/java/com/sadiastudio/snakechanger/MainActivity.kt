@@ -175,7 +175,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateCanvasHeightForMode() {
-        val targetHeightDp = if (playMode == PlayMode.REAL_30) 194 else 164
+        val targetHeightDp = if (playMode == PlayMode.REAL_30) 224 else 164
         val lp = canvasFrame.layoutParams
         if (lp != null && lp.height != dp(targetHeightDp)) {
             lp.height = dp(targetHeightDp)
