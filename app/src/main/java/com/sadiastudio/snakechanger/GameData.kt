@@ -10,34 +10,6 @@ data class LevelCfg(
     val full: Int
 )
 
-data class RealSnakeSpeciesCfg(
-    val levelNum: Int,
-    val name: String,
-    val desc: String,
-    val speed: Int,
-    val thickDp: Float,
-    val headType: String,
-    val pattern: String,
-    val tailType: String,
-    val themeHex: String,
-    val snakeC1Hex: String,
-    val snakeC2Hex: String,
-    val spotHex: String,
-    val eyeHex: String,
-    val foodHex: String,
-    val powerHex: String,
-    val arenaBgHex: String,
-    val arenaGridHex: String,
-    val borderHex: String,
-    val trailHex: String,
-    val btnBgHex: String,
-    val btnBorderHex: String,
-    val btnTextHex: String,
-    val soundFreq: Double,
-    val soundWave: String,
-    val hasRattle: Boolean
-)
-
 data class FoodItem(
     val name: String,
     val shape: String,
@@ -68,6 +40,32 @@ data class HeadItem(
     val price: Int
 )
 
+data class RealSnakeSpecies(
+    val id: Int,
+    val name: String,
+    val desc: String,
+    val unlockCost: Int,
+    val goal: Int,
+    val speed: Float,
+    val thick: Float,
+    val head: String,       // "oval", "viper", "cobra"
+    val pattern: String,    // "blotch", "zigzag", "diamond", "band", "gradient", "coral", "stripe"
+    val tail: String,       // "taper", "rattle"
+    val c1: String,
+    val c2: String,
+    val spot: String,
+    val eye: String,
+    val bg1: String,
+    val bg2: String,
+    val controlBgHex: String,
+    val controlBorderHex: String,
+    val foodHex: String,
+    val specialHex: String,
+    val rattleSound: Boolean = false,
+    val baseToneFreq: Int = 520,
+    val specialToneFreq: Int = 1040
+)
+
 object GameData {
     const val GAME_NAME = "Snake Changer"
     const val BRAND = "SGS"
@@ -90,11 +88,6 @@ object GameData {
         8500, 9600, 10800, 12000, 13500
     )
 
-    val realWorldLevelCosts = listOf(
-        0, 1500, 2200, 3000, 3800,
-        4600, 5500, 6400, 7400, 8400
-    )
-
     val levels = listOf(
         LevelCfg("Lv1: Neon Grid", "#000000", "#ff00ff", 0, 0),
         LevelCfg("Lv2: Cyber Alley", "#050a14", "#00ffff", 4, 1),
@@ -111,79 +104,6 @@ object GameData {
         LevelCfg("Lv13: Cobalt Void", "#04091a", "#3a86ff", 48, 12),
         LevelCfg("Lv14: Lime Sector", "#0b1403", "#aacc00", 52, 13),
         LevelCfg("Lv15: SGS Omega", "#0a0414", "#ffbe0b", 56, 14)
-    )
-
-    val realWorldSpecies = listOf(
-        RealSnakeSpeciesCfg(
-            1, "PYTHON", "Thick body, brown-gold blotches",
-            106, 13.5f, "oval", "blotch", "taper",
-            "#eab308", "#b45309", "#fde047", "#451a03", "#facc15",
-            "#fde047", "#f59e0b", "#0d1f11", "#183820", "#eab308", "#fde047",
-            "#1a2e12", "#eab308", "#fef08a", 520.0, "sine", false
-        ),
-        RealSnakeSpeciesCfg(
-            2, "VIPER", "Triangular head, dark zigzag back",
-            100, 12.0f, "viper", "zigzag", "taper",
-            "#ef4444", "#64748b", "#cbd5e1", "#0f172a", "#ef4444",
-            "#fca5a5", "#ef4444", "#1d1416", "#382227", "#ef4444", "#fca5a5",
-            "#2c171b", "#ef4444", "#fecaca", 410.0, "triangle", false
-        ),
-        RealSnakeSpeciesCfg(
-            3, "RATTLESNAKE", "Buzzing rattle tail, diamond scales",
-            96, 12.0f, "viper", "diamond", "rattle",
-            "#f59e0b", "#a16207", "#eab308", "#422006", "#fde047",
-            "#fde68a", "#f59e0b", "#24190a", "#422e12", "#f59e0b", "#fde68a",
-            "#2e200b", "#f59e0b", "#fef3c7", 640.0, "square", true
-        ),
-        RealSnakeSpeciesCfg(
-            4, "KING COBRA", "Wide hood neck, golden bands",
-            92, 13.0f, "cobra", "band", "taper",
-            "#38bdf8", "#1e293b", "#475569", "#facc15", "#f97316",
-            "#7dd3fc", "#38bdf8", "#0b1929", "#152f4d", "#38bdf8", "#7dd3fc",
-            "#10243b", "#38bdf8", "#e0f2fe", 470.0, "sawtooth", false
-        ),
-        RealSnakeSpeciesCfg(
-            5, "GREEN MAMBA", "Sleek neon emerald tree hunter",
-            86, 10.5f, "oval", "gradient", "taper",
-            "#22c55e", "#16a34a", "#86efac", "#052e16", "#fef08a",
-            "#86efac", "#22c55e", "#082415", "#104529", "#22c55e", "#86efac",
-            "#0b331e", "#22c55e", "#dcfce7", 780.0, "sine", false
-        ),
-        RealSnakeSpeciesCfg(
-            6, "CORAL SNAKE", "Red, yellow & black warning rings",
-            90, 10.5f, "oval", "coral", "taper",
-            "#f43f5e", "#ef4444", "#facc15", "#090d16", "#ffffff",
-            "#fda4af", "#f43f5e", "#260d15", "#471726", "#f43f5e", "#fda4af",
-            "#33101b", "#f43f5e", "#ffe4e6", 860.0, "triangle", false
-        ),
-        RealSnakeSpeciesCfg(
-            7, "BLUE RACER", "Fast cobalt-blue desert sprinter",
-            82, 10.5f, "oval", "stripe", "taper",
-            "#06b6d4", "#0284c7", "#7dd3fc", "#e0f2fe", "#facc15",
-            "#67e8f9", "#06b6d4", "#081f2e", "#103c59", "#06b6d4", "#67e8f9",
-            "#0c2c40", "#06b6d4", "#cffafe", 940.0, "sine", false
-        ),
-        RealSnakeSpeciesCfg(
-            8, "ANACONDA", "Massive olive-green river giant",
-            98, 15.0f, "oval", "blotch", "taper",
-            "#84cc16", "#3f6212", "#a3e635", "#1a2e05", "#fb923c",
-            "#bef264", "#84cc16", "#132109", "#243d11", "#84cc16", "#bef264",
-            "#1b2e0c", "#84cc16", "#ecfccb", 350.0, "triangle", false
-        ),
-        RealSnakeSpeciesCfg(
-            9, "SAND BOA", "Burrowing orange-tan desert snake",
-            88, 12.5f, "oval", "blotch", "taper",
-            "#fb923c", "#ea580c", "#fed7aa", "#7c2d12", "#fef08a",
-            "#fdba74", "#fb923c", "#261509", "#472711", "#fb923c", "#fdba74",
-            "#331b0b", "#fb923c", "#ffedd5", 590.0, "sawtooth", false
-        ),
-        RealSnakeSpeciesCfg(
-            10, "GOLDEN DRAGON VIPER", "Royal gold & ruby scales, rattle tail",
-            78, 13.0f, "viper", "diamond", "rattle",
-            "#facc15", "#eab308", "#fef08a", "#dc2626", "#38bdf8",
-            "#fef08a", "#facc15", "#241b06", "#45340c", "#facc15", "#fef08a",
-            "#302408", "#facc15", "#fef9c3", 1040.0, "sine", true
-        )
     )
 
     val foodItems = listOf(
@@ -258,14 +178,258 @@ object GameData {
         HeadItem("Omega Boss", "👑", "#ffbe0b", 4000)
     )
 
-    fun safeLevel(lv: Int): LevelCfg = levels[(lv - 1).coerceIn(0, levels.lastIndex)]
-    fun safeRealSnakeSpecies(lv: Int): RealSnakeSpeciesCfg =
-        realWorldSpecies[(lv - 1).coerceIn(0, realWorldSpecies.lastIndex)]
+    val realSnakeLevels: List<RealSnakeSpecies> = listOf(
+        RealSnakeSpecies(
+            id = 1,
+            name = "PYTHON",
+            desc = "Heavy constrictor with smooth blotches",
+            unlockCost = 0,
+            goal = 10,
+            speed = 2.6f,
+            thick = 15f,
+            head = "oval",
+            pattern = "blotch",
+            tail = "taper",
+            c1 = "#6d592a",
+            c2 = "#3b2f16",
+            spot = "#a68a44",
+            eye = "#ffd166",
+            bg1 = "#141d11",
+            bg2 = "#090f08",
+            controlBgHex = "#243318",
+            controlBorderHex = "#a68a44",
+            foodHex = "#ffd166",
+            specialHex = "#00ff88",
+            baseToneFreq = 320,
+            specialToneFreq = 680
+        ),
+        RealSnakeSpecies(
+            id = 2,
+            name = "VIPER",
+            desc = "Triangular head with sharp zigzag markings",
+            unlockCost = 1500,
+            goal = 12,
+            speed = 2.9f,
+            thick = 13.5f,
+            head = "viper",
+            pattern = "zigzag",
+            tail = "taper",
+            c1 = "#7a6855",
+            c2 = "#473b2f",
+            spot = "#b89f82",
+            eye = "#ff9e00",
+            bg1 = "#1f1812",
+            bg2 = "#100c09",
+            controlBgHex = "#332518",
+            controlBorderHex = "#ff9e00",
+            foodHex = "#ff9e00",
+            specialHex = "#ffeb3b",
+            baseToneFreq = 390,
+            specialToneFreq = 780
+        ),
+        RealSnakeSpecies(
+            id = 3,
+            name = "RATTLESNAKE",
+            desc = "Vibrating rattle tail & desert diamonds",
+            unlockCost = 2200,
+            goal = 14,
+            speed = 3.1f,
+            thick = 14f,
+            head = "viper",
+            pattern = "diamond",
+            tail = "rattle",
+            c1 = "#a68a64",
+            c2 = "#614e36",
+            spot = "#d6bc92",
+            eye = "#ffbe0b",
+            bg1 = "#241b0e",
+            bg2 = "#120d06",
+            controlBgHex = "#382912",
+            controlBorderHex = "#ffbe0b",
+            foodHex = "#ffbe0b",
+            specialHex = "#00ffff",
+            rattleSound = true,
+            baseToneFreq = 440,
+            specialToneFreq = 880
+        ),
+        RealSnakeSpecies(
+            id = 4,
+            name = "KING COBRA",
+            desc = "Flared hood & dark banded scales",
+            unlockCost = 3000,
+            goal = 16,
+            speed = 3.3f,
+            thick = 14.5f,
+            head = "cobra",
+            pattern = "band",
+            tail = "taper",
+            c1 = "#4a3b2c",
+            c2 = "#211912",
+            spot = "#c7a97b",
+            eye = "#ff595e",
+            bg1 = "#141914",
+            bg2 = "#080b08",
+            controlBgHex = "#291f16",
+            controlBorderHex = "#c7a97b",
+            foodHex = "#ff595e",
+            specialHex = "#ffd166",
+            baseToneFreq = 290,
+            specialToneFreq = 620
+        ),
+        RealSnakeSpecies(
+            id = 5,
+            name = "GREEN MAMBA",
+            desc = "Fast emerald forest predator",
+            unlockCost = 3800,
+            goal = 18,
+            speed = 3.8f,
+            thick = 12f,
+            head = "oval",
+            pattern = "gradient",
+            tail = "taper",
+            c1 = "#2b9348",
+            c2 = "#14532d",
+            spot = "#80ed99",
+            eye = "#d9ed92",
+            bg1 = "#0d2414",
+            bg2 = "#051209",
+            controlBgHex = "#144222",
+            controlBorderHex = "#80ed99",
+            foodHex = "#80ed99",
+            specialHex = "#00f5d4",
+            baseToneFreq = 580,
+            specialToneFreq = 1120
+        ),
+        RealSnakeSpecies(
+            id = 6,
+            name = "CORAL SNAKE",
+            desc = "Bright red, yellow & black rings",
+            unlockCost = 4600,
+            goal = 20,
+            speed = 3.4f,
+            thick = 12.5f,
+            head = "oval",
+            pattern = "coral",
+            tail = "taper",
+            c1 = "#d62828",
+            c2 = "#111111",
+            spot = "#fcbf49",
+            eye = "#ffffff",
+            bg1 = "#210c10",
+            bg2 = "#100507",
+            controlBgHex = "#3b1018",
+            controlBorderHex = "#fcbf49",
+            foodHex = "#fcbf49",
+            specialHex = "#ff4d6d",
+            baseToneFreq = 510,
+            specialToneFreq = 990
+        ),
+        RealSnakeSpecies(
+            id = 7,
+            name = "BLUE RACER",
+            desc = "Sleek slate-blue speedster",
+            unlockCost = 5400,
+            goal = 22,
+            speed = 4.0f,
+            thick = 12f,
+            head = "oval",
+            pattern = "stripe",
+            tail = "taper",
+            c1 = "#3a6ea5",
+            c2 = "#1d3557",
+            spot = "#90e0ef",
+            eye = "#caf0f8",
+            bg1 = "#0d1b2a",
+            bg2 = "#060d14",
+            controlBgHex = "#17324d",
+            controlBorderHex = "#90e0ef",
+            foodHex = "#90e0ef",
+            specialHex = "#00b4d8",
+            baseToneFreq = 620,
+            specialToneFreq = 1240
+        ),
+        RealSnakeSpecies(
+            id = 8,
+            name = "ANACONDA",
+            desc = "Massive swamp olive giant",
+            unlockCost = 6200,
+            goal = 24,
+            speed = 2.8f,
+            thick = 17f,
+            head = "oval",
+            pattern = "blotch",
+            tail = "taper",
+            c1 = "#386641",
+            c2 = "#1b3620",
+            spot = "#6a994e",
+            eye = "#a7c957",
+            bg1 = "#111f16",
+            bg2 = "#070e0a",
+            controlBgHex = "#1e3826",
+            controlBorderHex = "#a7c957",
+            foodHex = "#a7c957",
+            specialHex = "#ffd166",
+            baseToneFreq = 260,
+            specialToneFreq = 560
+        ),
+        RealSnakeSpecies(
+            id = 9,
+            name = "SAND BOA",
+            desc = "Stout dune burrower with blunt tail",
+            unlockCost = 7000,
+            goal = 26,
+            speed = 3.0f,
+            thick = 15.5f,
+            head = "oval",
+            pattern = "blotch",
+            tail = "taper",
+            c1 = "#c9975b",
+            c2 = "#7d582d",
+            spot = "#edd1a4",
+            eye = "#ffe66d",
+            bg1 = "#241a0d",
+            bg2 = "#120d06",
+            controlBgHex = "#3b2913",
+            controlBorderHex = "#edd1a4",
+            foodHex = "#edd1a4",
+            specialHex = "#ffbe0b",
+            baseToneFreq = 350,
+            specialToneFreq = 720
+        ),
+        RealSnakeSpecies(
+            id = 10,
+            name = "GOLDEN DRAGON VIPER",
+            desc = "Rare golden-scaled apex viper",
+            unlockCost = 8000,
+            goal = 30,
+            speed = 3.7f,
+            thick = 14.5f,
+            head = "viper",
+            pattern = "diamond",
+            tail = "rattle",
+            c1 = "#e09f3e",
+            c2 = "#540b0e",
+            spot = "#fff3b0",
+            eye = "#ff2a55",
+            bg1 = "#211505",
+            bg2 = "#0e0902",
+            controlBgHex = "#3b2407",
+            controlBorderHex = "#fff3b0",
+            foodHex = "#fff3b0",
+            specialHex = "#ff2a55",
+            rattleSound = true,
+            baseToneFreq = 480,
+            specialToneFreq = 1180
+        )
+    )
 
+    fun safeLevel(lv: Int): LevelCfg = levels[(lv - 1).coerceIn(0, levels.lastIndex)]
     fun safeFood(idx: Int): FoodItem = foodItems[idx.coerceIn(0, foodItems.lastIndex)]
     fun safeBody(idx: Int): BodyItem = bodyItems[idx.coerceIn(0, bodyItems.lastIndex)]
     fun safeFull(idx: Int): FullBodyItem = fullBodies[idx.coerceIn(0, fullBodies.lastIndex)]
     fun safeHead(idx: Int): HeadItem = heads[idx.coerceIn(0, heads.lastIndex)]
+    fun safeRealSnake(levelId: Int): RealSnakeSpecies =
+        realSnakeLevels.find { it.id == levelId } ?: realSnakeLevels.first()
 
     fun encodeCoins(amount: Int): String {
         val safe = amount.coerceAtLeast(0)
