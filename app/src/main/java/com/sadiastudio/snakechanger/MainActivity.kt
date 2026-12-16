@@ -1,363 +1,378 @@
 package com.sadiastudio.snakechanger
 
-import android.Manifest
+import android.animation.ValueAnimator
 import android.content.Context
-import android.content.SharedPreferences
-import android.content.pm.PackageManager
+import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
+import android.net.Uri
 import android.os.Bundle
-import android.text.InputType
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.GridLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
-import kotlin.math.max
 import kotlin.random.Random
 
-class MainActivity : AppCompatActivity(), GameView.Listener {
+class MainActivity : AppCompatActivity() {
 
-    private val prefsName = "sgs_snake_changer_prefs"
-    private lateinit var prefs: SharedPreferences
+    private enum class DrawerSource { NONE, LEFT, RIGHT }
+    private enum class ActiveMode { LEGACY_15, REAL_SNAKE_10 }
 
+    private val prefs by lazy {
+        getSharedPreferences("sgs_snake_changer_prefs", Context.MODE_PRIVATE)
+    }
+
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private lateinit var adManager: AdManager
     private lateinit var drawerLayout: DrawerLayout
-    private lateinit var leftDrawerContainer: LinearLayout
-    private lateinit var rightDrawerContainer: LinearLayout
     private lateinit var gameView: GameView
-    private lateinit var arenaWrapper: FrameLayout
+    private lateinit var realSnakeView: RealSnakeView
+    private lateinit var canvasFrame: FrameLayout
+    private lateinit var dpadGrid: LinearLayout
+    private val dpadButtons = mutableListOf<Button>()
+    private lateinit var okControlBtn: Button
 
-    private lateinit var tvIdBox: TextView
-    private lateinit var tvSpeedBox: TextView
-    private lateinit var tvScoreBox: TextView
-    private lateinit var tvArenaBox: TextView
-    private lateinit var tvCoinsPill: TextView
-    private lateinit var btnPauseTop: Button
-    private lateinit var controlGrid: GridLayout
+    private lateinit var playerIdText: TextView
+    private lateinit var unlockInfoText: TextView
+    private lateinit var curLvBadgeText: TextView
+    private lateinit var coinTopText: TextView
+    private lateinit var scoreLvTopText: TextView
+    private lateinit var speedTopText: TextView
+    private lateinit var soundTopText: TextView
 
-    private var btnUp: Button? = null
-    private var btnLeft: Button? = null
-    private var btnOk: Button? = null
-    private var btnRight: Button? = null
-    private var btnDown: Button? = null
+    private lateinit var loadingOverlay: FrameLayout
+    private lateinit var stepViews: List<TextView>
+    private lateinit var progressBarFill: View
+    private lateinit var loadPercentText: TextView
 
-    private var coins = GameData.START_COINS
-    private var currentLevel = 1
-    private var realWorldActive = false
-    private var currentRealWorldLevel = 1
-    private var playerId = "SGS-1001"
+    private lateinit var panelContainer: FrameLayout
+    private var lastDrawerSource: DrawerSource = DrawerSource.NONE
+    private var loadingTimer: Runnable? = null
+    private var loadProgress = 0
+    private var loadingFinished = false
+    private var wheelAnimator: ValueAnimator? = null
 
-    private var soundOn = true
-    private var vibrationOn = true
-    private var trailOn = true
+    private var coins: Int = GameData.START_COINS
+    private var highScore: Int = 0
+    private var currentLevel: Int = 1
+    private var activeMode: ActiveMode = ActiveMode.LEGACY_15
+    private var currentRealSnakeLevel: Int = 1
+    private var selectedFood: Int = 0
+    private var selectedBody: Int = 0
+    private var selectedFull: Int = 0
+    private var selectedHead: Int = 0
 
-    private var foodIdx = 0
-    private var bodyIdx = 0
-    private var fullIdx = 0
-    private var headIdx = 0
-
-    private var isPaused = false
-    private var isGameOver = false
-
-    private var adManager: AdManager? = null
-    private var activeOverlay: View? = null
-    private var activeDialog: View? = null
-
-    private val notificationPermRequestCode = 3041
+    private var soundOn: Boolean = true
+    private var vibOn: Boolean = true
+    private var trailOn: Boolean = true
+    private var playerId: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+
         loadSavedState()
-        requestNotificationPermissionIfNeeded()
-
         adManager = AdManager(this)
-        buildRootUi()
-        setupBackHandling()
 
-        adManager?.triggerTopBannerAd()
-        adManager?.preloadSpinRewardedAd()
-        UpdateChecker.checkForUpdate(this)
+        val root = buildRootLayout()
+        setContentView(root)
 
-        refreshAllUi()
-    }
+        adManager.triggerTopBannerAd()
+        syncAllUi()
+        startFiveStepLoading()
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    notificationPermRequestCode
-                )
-            }
+        try {
+            UpdateChecker.checkForUpdate(this)
+        } catch (_: Throwable) {
         }
     }
 
     private fun loadSavedState() {
-        coins = GameData.decodeCoins(prefs.getString("sgs_secure_c", null))
-        if (!prefs.contains("sgs_secure_c")) {
-            prefs.edit().putString("sgs_secure_c", GameData.encodeCoins(coins)).apply()
-        }
-
-        currentLevel = prefs.getInt("curLv", 1).coerceIn(1, GameData.levels.size)
-        realWorldActive = prefs.getBoolean("rswActive", false)
-        currentRealWorldLevel = prefs.getInt("rswCurLv", 1).coerceIn(1, GameData.realWorldSpecies.size)
-
-        val savedId = prefs.getString("playerId", null)
-        if (savedId.isNullOrBlank()) {
-            playerId = "SGS-${Random.nextInt(1000, 9999)}"
-            prefs.edit().putString("playerId", playerId).apply()
+        val savedPid = prefs.getString("sgs_player_id", null)
+        playerId = if (!savedPid.isNullOrBlank() && savedPid.startsWith("SGS-")) {
+            savedPid
         } else {
-            playerId = savedId
+            val chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+            val randomPart = buildString {
+                repeat(6) { append(chars[Random.nextInt(chars.length)]) }
+            }
+            "SGS-$randomPart".also { prefs.edit().putString("sgs_player_id", it).apply() }
         }
 
-        soundOn = prefs.getBoolean("s", true)
-        vibrationOn = prefs.getBoolean("v", true)
-        trailOn = prefs.getBoolean("tr", true)
+        val encCoins = prefs.getString("sgs_secure_c", null)
+        coins = if (encCoins == null) {
+            val legacy = prefs.getInt("c", GameData.START_COINS).coerceAtLeast(0)
+            GameData.encodeCoins(legacy).also { prefs.edit().putString("sgs_secure_c", it).apply() }
+            legacy
+        } else {
+            GameData.decodeCoins(encCoins)
+        }
 
-        foodIdx = prefs.getInt("fEq", 0).coerceIn(0, GameData.foodItems.lastIndex)
-        bodyIdx = prefs.getInt("bEq", 0).coerceIn(0, GameData.bodyItems.lastIndex)
-        fullIdx = prefs.getInt("fbEq", 0).coerceIn(0, GameData.fullBodies.lastIndex)
-        headIdx = prefs.getInt("hEq", 0).coerceIn(0, GameData.heads.lastIndex)
+        highScore = prefs.getInt("h", 0).coerceAtLeast(0)
+        currentLevel = prefs.getInt("curLv", 1).coerceIn(1, 15)
+        if (!isLevelUnlocked(currentLevel)) {
+            currentLevel = 1
+        }
 
-        prefs.edit().putBoolean("lvUnlock_1", true).apply()
-        prefs.edit().putBoolean("rswUnlock_1", true).apply()
-        prefs.edit().putBoolean("fP_0", true).apply()
-        prefs.edit().putBoolean("bP_0", true).apply()
-        prefs.edit().putBoolean("fbP_0", true).apply()
-        prefs.edit().putBoolean("hP_0", true).apply()
+        currentRealSnakeLevel = prefs.getInt("rsw_curLv", 1).coerceIn(1, 10)
+        if (!isRealSnakeUnlocked(currentRealSnakeLevel)) {
+            currentRealSnakeLevel = 1
+        }
+
+        selectedFood = prefs.getInt("sel_food", 0).coerceIn(0, GameData.foodItems.size - 1)
+        selectedBody = prefs.getInt("sel_body", 0).coerceIn(0, GameData.bodyItems.size - 1)
+        selectedFull = prefs.getInt("sel_full", 0).coerceIn(0, GameData.fullBodies.size - 1)
+        selectedHead = prefs.getInt("sel_head", 0).coerceIn(0, GameData.heads.size - 1)
+
+        soundOn = prefs.getBoolean("soundOn", true)
+        vibOn = prefs.getBoolean("vibOn", true)
+        trailOn = prefs.getBoolean("trailOn", true)
     }
 
-    private fun persistCoins() {
-        coins = max(0, coins)
+    private fun updateCoins(newValue: Int) {
+        coins = newValue.coerceAtLeast(0)
         prefs.edit().putString("sgs_secure_c", GameData.encodeCoins(coins)).apply()
-        gameView.syncCoins(coins)
-        updateCoinsBadge()
+        syncAllUi()
     }
 
-    private fun getActiveBestScore(): Int {
-        return if (realWorldActive) {
-            prefs.getInt("rswBest_$currentRealWorldLevel", 0)
-        } else {
-            prefs.getInt("h", 0)
+    private fun isLevelUnlocked(level: Int): Boolean {
+        if (level <= 1) return true
+        return prefs.getBoolean("lvUnlock_$level", false)
+    }
+
+    private fun isRealSnakeUnlocked(levelId: Int): Boolean {
+        if (levelId <= 1) return true
+        return prefs.getBoolean("rsw_unlock_$levelId", false)
+    }
+
+    private fun getRealSnakeBest(levelId: Int): Int {
+        return prefs.getInt("rsw_best_$levelId", 0).coerceAtLeast(0)
+    }
+
+    private fun saveRealSnakeBest(levelId: Int, newScore: Int) {
+        val prevBest = getRealSnakeBest(levelId)
+        if (newScore > prevBest) {
+            prefs.edit().putInt("rsw_best_$levelId", newScore).apply()
         }
     }
 
-    private fun saveActiveBestScore(best: Int) {
-        val safeBest = max(0, best)
-        if (realWorldActive) {
-            val prev = prefs.getInt("rswBest_$currentRealWorldLevel", 0)
-            if (safeBest > prev) {
-                prefs.edit().putInt("rswBest_$currentRealWorldLevel", safeBest).apply()
-            }
-        } else {
-            val prev = prefs.getInt("h", 0)
-            if (safeBest > prev) {
-                prefs.edit().putInt("h", safeBest).apply()
-            }
+    private fun highestUnlockedLevel(): Int {
+        var maxLv = 1
+        for (lv in 1..15) {
+            if (isLevelUnlocked(lv)) maxLv = lv
         }
+        return maxLv
     }
 
-    private fun getRealWorldBestForLevel(lv: Int): Int {
-        return prefs.getInt("rswBest_$lv", 0)
+    private fun highestUnlockedRealSnakeLevel(): Int {
+        var maxLv = 1
+        for (lv in 1..10) {
+            if (isRealSnakeUnlocked(lv)) maxLv = lv
+        }
+        return maxLv
     }
 
-    private fun buildRootUi() {
-        drawerLayout = DrawerLayout(this).apply {
+    private fun isItemUnlocked(prefix: String, index: Int): Boolean {
+        return prefs.getBoolean("${prefix}_$index", false)
+    }
+
+    private fun unlockItem(prefix: String, index: Int) {
+        prefs.edit().putBoolean("${prefix}_$index", true).apply()
+    }
+
+    private fun buildRootLayout(): FrameLayout {
+        val hostFrame = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setScrimColor(Color.parseColor("#99000000"))
+            setBackgroundColor(Color.parseColor("#080810"))
+        }
+
+        drawerLayout = DrawerLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setScrimColor(Color.argb(170, 0, 0, 0))
         }
 
         val mainColumn = LinearLayout(this).apply {
+            layoutParams = DrawerLayout.LayoutParams(
+                DrawerLayout.LayoutParams.MATCH_PARENT,
+                DrawerLayout.LayoutParams.MATCH_PARENT
+            )
             orientation = LinearLayout.VERTICAL
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setBackgroundColor(Color.parseColor("#050811"))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(12), dp(10), dp(12), dp(20))
+            setBackgroundColor(Color.parseColor("#080810"))
         }
 
-        val topBannerGap = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(50)
-            )
-            setBackgroundColor(Color.parseColor("#000000"))
+        val topSpaceAndNav = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110)).apply {
+                bottomMargin = dp(6)
+            }
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
         }
-        mainColumn.addView(topBannerGap)
 
-        val topBar = LinearLayout(this).apply {
+        val topNavRow = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+        }
+        val leftMenuBtn = makeSmallActionBtn("MENU") {
+            drawerLayout.openDrawer(GravityCompat.START)
+        }
+        val topSpacer = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
+        }
+        val rightSetBtn = makeSmallActionBtn("SET") {
+            drawerLayout.openDrawer(GravityCompat.END)
+        }
+        topNavRow.addView(leftMenuBtn)
+        topNavRow.addView(topSpacer)
+        topNavRow.addView(rightSetBtn)
+        topSpaceAndNav.addView(topNavRow)
+        mainColumn.addView(topSpaceAndNav)
+
+        val playerBox = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                setMargins(dp(8), dp(2), dp(8), dp(2))
+                bottomMargin = dp(5)
             }
-        }
-
-        val btnLeftDrawer = Button(this).apply {
-            text = "MENU"
-            textSize = 11f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            background = pillBg("#141c2f", "#00f5d4", 8f)
-            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
-                rightMargin = dp(4)
-            }
-            setOnClickListener {
-                pauseGameForPanel()
-                drawerLayout.openDrawer(GravityCompat.START)
-            }
-        }
-
-        tvCoinsPill = TextView(this).apply {
-            text = "COIN: $coins"
-            textSize = 11.5f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#ffbe0b"))
-            gravity = Gravity.CENTER
-            background = pillBg("#141c2f", "#ffbe0b", 8f)
-            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1.25f).apply {
-                leftMargin = dp(2)
-                rightMargin = dp(2)
-            }
-        }
-
-        btnPauseTop = Button(this).apply {
-            text = "PAUSE"
-            textSize = 11f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#050811"))
-            background = pillBg("#00f5d4", "#00f5d4", 8f)
-            layoutParams = LinearLayout.LayoutParams(0, dp(36), 0.95f).apply {
-                leftMargin = dp(2)
-                rightMargin = dp(4)
-            }
-            setOnClickListener { togglePauseResume() }
-        }
-
-        val btnRightDrawer = Button(this).apply {
-            text = "SET"
-            textSize = 11f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            background = pillBg("#141c2f", "#ff00ff", 8f)
-            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
-                leftMargin = dp(4)
-            }
-            setOnClickListener {
-                pauseGameForPanel()
-                drawerLayout.openDrawer(GravityCompat.END)
-            }
-        }
-
-        topBar.addView(btnLeftDrawer)
-        topBar.addView(tvCoinsPill)
-        topBar.addView(btnPauseTop)
-        topBar.addView(btnRightDrawer)
-        mainColumn.addView(topBar)
-
-        tvIdBox = TextView(this).apply {
-            text = "ID: $playerId"
-            textSize = 11f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#00f5d4"))
-            gravity = Gravity.CENTER
-            background = pillBg("#0d1526", "#233554", 7f)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(26)
-            ).apply {
-                setMargins(dp(8), dp(2), dp(8), dp(2))
-            }
-        }
-        mainColumn.addView(tvIdBox)
-
-        val infoRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+            background = makeBoxDrawable("#111111", "#00ffff", 8f, 1)
+            setOnClickListener { openProfilePanel() }
+        }
+
+        val avatarView = object : View(this) {
+            private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                p.color = Color.parseColor("#0a0a1a")
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
+                p.color = Color.CYAN
+                canvas.drawCircle(width * 0.5f, height * 0.5f, width * 0.36f, p)
+                tp.color = Color.BLACK
+                tp.typeface = Typeface.DEFAULT_BOLD
+                tp.textSize = width * 0.32f
+                canvas.drawText("SGS", width * 0.5f, height * 0.62f, tp)
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                rightMargin = dp(6)
+            }
+            background = makeBoxDrawable("#0a0a1a", "#ffffff", 5f, 1)
+        }
+        playerBox.addView(avatarView)
+
+        val idColumn = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            orientation = LinearLayout.VERTICAL
+        }
+        playerIdText = TextView(this).apply {
+            setTextColor(Color.CYAN)
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        unlockInfoText = TextView(this).apply {
+            setTextColor(Color.parseColor("#aaaaaa"))
+            textSize = 8f
+        }
+        idColumn.addView(playerIdText)
+        idColumn.addView(unlockInfoText)
+        playerBox.addView(idColumn)
+
+        curLvBadgeText = TextView(this).apply {
+            setTextColor(Color.BLACK)
+            textSize = 8.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            background = makeBoxDrawable("#00ffff", "#00ffff", 9f, 0)
+        }
+        playerBox.addView(curLvBadgeText)
+        mainColumn.addView(playerBox)
+
+        val gameWrap = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(26)
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                setMargins(dp(8), dp(1), dp(8), dp(3))
+                bottomMargin = dp(8)
             }
+            orientation = LinearLayout.VERTICAL
         }
 
-        tvSpeedBox = TextView(this).apply {
-            text = "SPD: 100%"
-            textSize = 10.5f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+        val hudBar = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(24)).apply {
+                bottomMargin = dp(2)
+            }
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            background = makeBoxDrawable("#11111e", "#00ffff", 7f, 1)
+        }
+
+        coinTopText = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setTextColor(Color.CYAN)
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        scoreLvTopText = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f)
+            setTextColor(Color.parseColor("#ffeb3b"))
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            background = pillBg("#0d1526", "#233554", 7f)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.9f).apply {
-                rightMargin = dp(3)
+        }
+        speedTopText = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setTextColor(Color.CYAN)
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.END
+        }
+        soundTopText = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(6)
             }
+            setTextColor(Color.parseColor("#00ff88"))
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener { toggleSound() }
         }
 
-        tvScoreBox = TextView(this).apply {
-            text = "SCORE: 0 | BEST: 0"
-            textSize = 10.5f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#ffbe0b"))
-            gravity = Gravity.CENTER
-            background = pillBg("#0d1526", "#233554", 7f)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.3f).apply {
-                leftMargin = dp(2)
-                rightMargin = dp(2)
-            }
-        }
+        hudBar.addView(coinTopText)
+        hudBar.addView(scoreLvTopText)
+        hudBar.addView(speedTopText)
+        hudBar.addView(soundTopText)
+        gameWrap.addView(hudBar)
 
-        tvArenaBox = TextView(this).apply {
-            text = "LV1"
-            textSize = 10.5f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#86efac"))
-            gravity = Gravity.CENTER
-            background = pillBg("#0d1526", "#233554", 7f)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.0f).apply {
-                leftMargin = dp(3)
-            }
-        }
-
-        infoRow.addView(tvSpeedBox)
-        infoRow.addView(tvScoreBox)
-        infoRow.addView(tvArenaBox)
-        mainColumn.addView(infoRow)
-
-        arenaWrapper = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            ).apply {
-                setMargins(dp(8), dp(2), dp(8), dp(4))
-            }
-            background = pillBg("#080d1a", "#00f5d4", 12f)
-            setPadding(dp(3), dp(3), dp(3), dp(3))
+        canvasFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(164))
+            background = makeBoxDrawable("#000000", "#00ffff", 12f, 2)
+            clipToOutline = true
         }
 
         gameView = GameView(this).apply {
@@ -365,969 +380,1410 @@ class MainActivity : AppCompatActivity(), GameView.Listener {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setListener(this@MainActivity)
-        }
-        arenaWrapper.addView(gameView)
-        mainColumn.addView(arenaWrapper)
-
-        controlGrid = GridLayout(this).apply {
-            rowCount = 3
-            columnCount = 3
-            layoutParams = LinearLayout.LayoutParams(
-                dp(236),
-                dp(136)
-            ).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(6)
-            }
-        }
-
-        fun makePadBtn(label: String, row: Int, col: Int, isOk: Boolean, onClick: () -> Unit): Button {
-            return Button(this).apply {
-                text = label
-                textSize = if (isOk) 12f else 15f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(if (isOk) Color.parseColor("#050811") else Color.WHITE)
-                background = pillBg(
-                    if (isOk) "#00f5d4" else "#141c2f",
-                    if (isOk) "#00f5d4" else "#334155",
-                    9f
-                )
-                val lp = GridLayout.LayoutParams().apply {
-                    rowSpec = GridLayout.spec(row, 1f)
-                    columnSpec = GridLayout.spec(col, 1f)
-                    width = 0
-                    height = 0
-                    setMargins(dp(3), dp(3), dp(3), dp(3))
-                }
-                layoutParams = lp
-                setOnClickListener { onClick() }
-            }
-        }
-
-        val empty00 = View(this).apply {
-            layoutParams = GridLayout.LayoutParams().apply {
-                rowSpec = GridLayout.spec(0, 1f)
-                columnSpec = GridLayout.spec(0, 1f)
-                width = 0; height = 0
-            }
-        }
-        btnUp = makePadBtn("▲", 0, 1, false) { gameView.setDirection(0, -1) }
-        val empty02 = View(this).apply {
-            layoutParams = GridLayout.LayoutParams().apply {
-                rowSpec = GridLayout.spec(0, 1f)
-                columnSpec = GridLayout.spec(2, 1f)
-                width = 0; height = 0
-            }
-        }
-
-        btnLeft = makePadBtn("◄", 1, 0, false) { gameView.setDirection(-1, 0) }
-        btnOk = makePadBtn("OK", 1, 1, true) { togglePauseResume() }
-        btnRight = makePadBtn("►", 1, 2, false) { gameView.setDirection(1, 0) }
-
-        val empty20 = View(this).apply {
-            layoutParams = GridLayout.LayoutParams().apply {
-                rowSpec = GridLayout.spec(2, 1f)
-                columnSpec = GridLayout.spec(0, 1f)
-                width = 0; height = 0
-            }
-        }
-        btnDown = makePadBtn("▼", 2, 1, false) { gameView.setDirection(0, 1) }
-        val empty22 = View(this).apply {
-            layoutParams = GridLayout.LayoutParams().apply {
-                rowSpec = GridLayout.spec(2, 1f)
-                columnSpec = GridLayout.spec(2, 1f)
-                width = 0; height = 0
-            }
-        }
-
-        controlGrid.addView(empty00)
-        controlGrid.addView(btnUp)
-        controlGrid.addView(empty02)
-        controlGrid.addView(btnLeft)
-        controlGrid.addView(btnOk)
-        controlGrid.addView(btnRight)
-        controlGrid.addView(empty20)
-        controlGrid.addView(btnDown)
-        controlGrid.addView(empty22)
-        mainColumn.addView(controlGrid)
-
-        drawerLayout.addView(mainColumn)
-
-        leftDrawerContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = DrawerLayout.LayoutParams(
-                dp(275),
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                GravityCompat.START
-            )
-            setBackgroundColor(Color.parseColor("#0a101d"))
-            setPadding(dp(12), dp(56), dp(12), dp(16))
-        }
-        drawerLayout.addView(leftDrawerContainer)
-
-        rightDrawerContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = DrawerLayout.LayoutParams(
-                dp(275),
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                GravityCompat.END
-            )
-            setBackgroundColor(Color.parseColor("#0a101d"))
-            setPadding(dp(12), dp(56), dp(12), dp(16))
-        }
-        drawerLayout.addView(rightDrawerContainer)
-
-        setContentView(drawerLayout)
-    }
-
-    private fun refreshAllUi() {
-        updateCoinsBadge()
-        updateIdAndSpeedBoxes()
-        applyThemeColorsToScreen()
-        rebuildLeftDrawer()
-        rebuildRightDrawer()
-
-        val best = getActiveBestScore()
-        val lvToLoad = if (realWorldActive) currentRealWorldLevel else currentLevel
-
-        gameView.configureSession(
-            level = lvToLoad,
-            realWorld = realWorldActive,
-            coinsAmount = coins,
-            bestForLevel = best,
-            sound = soundOn,
-            vibration = vibrationOn,
-            trail = trailOn,
-            food = foodIdx,
-            body = bodyIdx,
-            full = fullIdx,
-            head = headIdx
-        )
-        isPaused = false
-        isGameOver = false
-        updatePauseButtons()
-    }
-
-    private fun applyThemeColorsToScreen() {
-        if (realWorldActive) {
-            val sp = GameData.safeRealSnakeSpecies(currentRealWorldLevel)
-            arenaWrapper.background = pillBg(sp.arenaBgHex, sp.borderHex, 12f)
-            tvIdBox.setTextColor(Color.parseColor(sp.themeHex))
-            tvIdBox.background = pillBg("#0c1424", sp.borderHex, 7f)
-            tvSpeedBox.background = pillBg("#0c1424", sp.borderHex, 7f)
-            tvScoreBox.setTextColor(Color.parseColor(sp.foodHex))
-            tvScoreBox.background = pillBg("#0c1424", sp.borderHex, 7f)
-            tvArenaBox.setTextColor(Color.parseColor(sp.powerHex))
-            tvArenaBox.background = pillBg("#0c1424", sp.borderHex, 7f)
-
-            val padButtons = listOfNotNull(btnUp, btnLeft, btnRight, btnDown)
-            for (b in padButtons) {
-                b.setTextColor(Color.parseColor(sp.btnTextHex))
-                b.background = pillBg(sp.btnBgHex, sp.btnBorderHex, 9f)
-            }
-            btnOk?.setTextColor(Color.parseColor("#050811"))
-            btnOk?.background = pillBg(sp.themeHex, sp.btnTextHex, 9f)
-        } else {
-            val cfg = GameData.safeLevel(currentLevel)
-            arenaWrapper.background = pillBg("#080d1a", cfg.trailHex, 12f)
-            tvIdBox.setTextColor(Color.parseColor("#00f5d4"))
-            tvIdBox.background = pillBg("#0d1526", "#233554", 7f)
-            tvSpeedBox.background = pillBg("#0d1526", "#233554", 7f)
-            tvScoreBox.setTextColor(Color.parseColor("#ffbe0b"))
-            tvScoreBox.background = pillBg("#0d1526", "#233554", 7f)
-            tvArenaBox.setTextColor(Color.parseColor("#86efac"))
-            tvArenaBox.background = pillBg("#0d1526", "#233554", 7f)
-
-            val padButtons = listOfNotNull(btnUp, btnLeft, btnRight, btnDown)
-            for (b in padButtons) {
-                b.setTextColor(Color.WHITE)
-                b.background = pillBg("#141c2f", "#334155", 9f)
-            }
-            btnOk?.setTextColor(Color.parseColor("#050811"))
-            btnOk?.background = pillBg("#00f5d4", "#00f5d4", 9f)
-        }
-    }
-
-    private fun updateIdAndSpeedBoxes() {
-        tvIdBox.text = "ID: $playerId"
-        if (realWorldActive) {
-            val sp = GameData.safeRealSnakeSpecies(currentRealWorldLevel)
-            val spdPct = max(80, 200 - sp.speed)
-            tvSpeedBox.text = "SPD: ${spdPct}%"
-            tvArenaBox.text = "RW${sp.levelNum}: ${sp.name}"
-        } else {
-            val cfg = GameData.safeLevel(currentLevel)
-            tvSpeedBox.text = "SPD: +${cfg.speedBonus}"
-            tvArenaBox.text = cfg.name
-        }
-    }
-
-    private fun updateCoinsBadge() {
-        tvCoinsPill.text = "COIN: $coins"
-    }
-
-    private fun updatePauseButtons() {
-        val label = if (isPaused) "PLAY" else "PAUSE"
-        btnPauseTop.text = label
-        btnOk?.text = if (isPaused) "PLAY" else "OK"
-    }
-
-    private fun togglePauseResume() {
-        if (isGameOver) {
-            gameView.restartGame()
-            isPaused = false
-            updatePauseButtons()
-            return
-        }
-        if (isPaused) {
-            isPaused = false
-            gameView.resumeGame()
-        } else {
-            isPaused = true
-            gameView.pauseGame()
-        }
-        updatePauseButtons()
-    }
-
-    private fun pauseGameForPanel() {
-        if (!isGameOver) {
-            isPaused = true
-            gameView.stopLoopForMenu()
-            updatePauseButtons()
-        }
-    }
-
-    private fun rebuildLeftDrawer() {
-        leftDrawerContainer.removeAllViews()
-
-        val title = TextView(this).apply {
-            text = "${GameData.BRAND} MENU"
-            textSize = 18f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#00f5d4"))
-            setPadding(0, 0, 0, dp(10))
-        }
-        leftDrawerContainer.addView(title)
-
-        fun addMenuBtn(label: String, accentHex: String, action: () -> Unit) {
-            val b = Button(this).apply {
-                text = label
-                textSize = 13f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                setPadding(dp(14), 0, dp(10), 0)
-                background = pillBg("#121b2e", accentHex, 10f)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(44)
-                ).apply {
-                    bottomMargin = dp(8)
-                }
-                setOnClickListener {
-                    drawerLayout.closeDrawer(GravityCompat.START)
-                    action()
+            onHudChanged = { sc, spd, lv ->
+                runOnUiThread {
+                    if (activeMode == ActiveMode.LEGACY_15) {
+                        scoreLvTopText.text = "SC $sc | Lv $lv"
+                        speedTopText.text = "SPD ${spd}ms"
+                    }
                 }
             }
-            leftDrawerContainer.addView(b)
-        }
-
-        addMenuBtn("RESTART", "#00f5d4") {
-            isGameOver = false
-            isPaused = false
-            gameView.restartGame()
-            updatePauseButtons()
-        }
-
-        addMenuBtn("LEVELS LOCK", "#ffbe0b") {
-            openClassicLevelsDialog()
-        }
-
-        addMenuBtn("REAL SNAKE WORLD", "#22c55e") {
-            openRealSnakeWorldDialog()
-        }
-
-        addMenuBtn("SHOP UNIQUE", "#ff00ff") {
-            openShopDialog()
-        }
-
-        addMenuBtn("SPIN WHEEL", "#3a86ff") {
-            openSpinWheelDialog()
-        }
-    }
-
-    private fun rebuildRightDrawer() {
-        rightDrawerContainer.removeAllViews()
-
-        val title = TextView(this).apply {
-            text = "SETTINGS"
-            textSize = 18f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#ff00ff"))
-            setPadding(0, 0, 0, dp(10))
-        }
-        rightDrawerContainer.addView(title)
-
-        fun addToggleRow(label: String, state: Boolean, onToggle: () -> Unit) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = pillBg("#121b2e", "#263859", 10f)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(46)
-                ).apply {
-                    bottomMargin = dp(8)
+            onCoinsEarned = { amount, _ ->
+                runOnUiThread {
+                    updateCoins(coins + amount)
                 }
             }
-            val tv = TextView(this).apply {
-                text = label
-                textSize = 13f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val pill = Button(this).apply {
-                text = if (state) "ON" else "OFF"
-                textSize = 11.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(if (state) Color.parseColor("#050811") else Color.WHITE)
-                background = pillBg(if (state) "#00f5d4" else "#334155", if (state) "#00f5d4" else "#475569", 8f)
-                layoutParams = LinearLayout.LayoutParams(dp(64), dp(32))
-                setOnClickListener { onToggle() }
-            }
-            row.addView(tv)
-            row.addView(pill)
-            rightDrawerContainer.addView(row)
-        }
-
-        addToggleRow("SOUND", soundOn) {
-            soundOn = !soundOn
-            prefs.edit().putBoolean("s", soundOn).apply()
-            gameView.updateVisualSettings(soundOn, vibrationOn, trailOn, foodIdx, bodyIdx, fullIdx, headIdx)
-            rebuildRightDrawer()
-        }
-
-        addToggleRow("VIBRATION", vibrationOn) {
-            vibrationOn = !vibrationOn
-            prefs.edit().putBoolean("v", vibrationOn).apply()
-            gameView.updateVisualSettings(soundOn, vibrationOn, trailOn, foodIdx, bodyIdx, fullIdx, headIdx)
-            rebuildRightDrawer()
-        }
-
-        addToggleRow("TRAIL", trailOn) {
-            trailOn = !trailOn
-            prefs.edit().putBoolean("tr", trailOn).apply()
-            gameView.updateVisualSettings(soundOn, vibrationOn, trailOn, foodIdx, bodyIdx, fullIdx, headIdx)
-            rebuildRightDrawer()
-        }
-
-        val btnId = Button(this).apply {
-            text = "PLAYER ID ($playerId)"
-            textSize = 12f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            background = pillBg("#121b2e", "#00f5d4", 10f)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(44)
-            ).apply {
-                bottomMargin = dp(8)
-            }
-            setOnClickListener {
-                drawerLayout.closeDrawer(GravityCompat.END)
-                openPlayerIdDialog()
+            onGameOver = { finalScore, _ ->
+                runOnUiThread {
+                    if (finalScore > highScore) {
+                        highScore = finalScore
+                        prefs.edit().putInt("h", highScore).apply()
+                    }
+                    syncAllUi()
+                }
             }
         }
-        rightDrawerContainer.addView(btnId)
 
-        val btnInfo = Button(this).apply {
-            text = "GAME INFO"
-            textSize = 12f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            background = pillBg("#121b2e", "#ffbe0b", 10f)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(44)
-            )
-            setOnClickListener {
-                drawerLayout.closeDrawer(GravityCompat.END)
-                openGameInfoDialog()
-            }
-        }
-        rightDrawerContainer.addView(btnInfo)
-    }
-
-    private fun showCustomDialog(titleText: String, accentHex: String, buildBody: (LinearLayout) -> Unit) {
-        dismissActiveDialog()
-        pauseGameForPanel()
-
-        val root = this.findViewById<ViewGroup>(android.R.id.content)
-        val overlay = FrameLayout(this).apply {
-            layoutParams = ViewGroup.LayoutParams(
+        realSnakeView = RealSnakeView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#B8000000"))
+            visibility = View.GONE
+            onHudChanged = { sc, lvId, spName ->
+                runOnUiThread {
+                    if (activeMode == ActiveMode.REAL_SNAKE_10) {
+                        val best = getRealSnakeBest(lvId)
+                        scoreLvTopText.text = "SC $sc | R$lvId"
+                        speedTopText.text = "BEST $best"
+                        curLvBadgeText.text = "R$lvId $spName"
+                    }
+                }
+            }
+            onCoinsEarned = { amount, _ ->
+                runOnUiThread {
+                    updateCoins(coins + amount)
+                }
+            }
+            onGameOver = { finalScore, lvId ->
+                runOnUiThread {
+                    saveRealSnakeBest(lvId, finalScore)
+                    syncAllUi()
+                }
+            }
+        }
+
+        canvasFrame.addView(gameView)
+        canvasFrame.addView(realSnakeView)
+        gameWrap.addView(canvasFrame)
+        mainColumn.addView(gameWrap)
+
+        dpadGrid = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+
+        val rowTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(7))
+        }
+        rowTop.addView(makeControlButton("↑", isOk = false) {
+            if (activeMode == ActiveMode.REAL_SNAKE_10) {
+                realSnakeView.steer(RealSnakeView.Direction.UP)
+            } else {
+                gameView.steer(GameView.Direction.UP)
+            }
+        })
+        dpadGrid.addView(rowTop)
+
+        val rowMid = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(7))
+        }
+        rowMid.addView(makeControlButton("←", isOk = false) {
+            if (activeMode == ActiveMode.REAL_SNAKE_10) {
+                realSnakeView.steer(RealSnakeView.Direction.LEFT)
+            } else {
+                gameView.steer(GameView.Direction.LEFT)
+            }
+        })
+        okControlBtn = makeControlButton("OK", isOk = true) {
+            if (activeMode == ActiveMode.REAL_SNAKE_10) {
+                realSnakeView.togglePauseMatch()
+            } else {
+                gameView.togglePauseMatch()
+            }
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).apply {
+                leftMargin = dp(9)
+                rightMargin = dp(9)
+            }
+        }
+        rowMid.addView(okControlBtn)
+        rowMid.addView(makeControlButton("→", isOk = false) {
+            if (activeMode == ActiveMode.REAL_SNAKE_10) {
+                realSnakeView.steer(RealSnakeView.Direction.RIGHT)
+            } else {
+                gameView.steer(GameView.Direction.RIGHT)
+            }
+        })
+        dpadGrid.addView(rowMid)
+
+        val rowBot = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        rowBot.addView(makeControlButton("↓", isOk = false) {
+            if (activeMode == ActiveMode.REAL_SNAKE_10) {
+                realSnakeView.steer(RealSnakeView.Direction.DOWN)
+            } else {
+                gameView.steer(GameView.Direction.DOWN)
+            }
+        })
+        dpadGrid.addView(rowBot)
+        mainColumn.addView(dpadGrid)
+
+        drawerLayout.addView(mainColumn)
+        drawerLayout.addView(buildLeftDrawer())
+        drawerLayout.addView(buildRightDrawer())
+        hostFrame.addView(drawerLayout)
+
+        panelContainer = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.argb(245, 0, 0, 0))
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+        }
+        hostFrame.addView(panelContainer)
+
+        loadingOverlay = buildLoadingOverlay()
+        hostFrame.addView(loadingOverlay)
+
+        return hostFrame
+    }
+
+    private fun buildLeftDrawer(): LinearLayout {
+        return LinearLayout(this).apply {
+            layoutParams = DrawerLayout.LayoutParams(dp(180), DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.START)
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(112), dp(12), dp(20))
+            setBackgroundColor(Color.parseColor("#0c0c16"))
+
+            val headerRow = LinearLayout(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(10)
+                }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            headerRow.addView(TextView(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = "LEFT MENU"
+                setTextColor(Color.CYAN)
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            headerRow.addView(Button(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+                text = "X"
+                setTextColor(Color.BLACK)
+                textSize = 10.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, 0, 0, 0)
+                background = makeBoxDrawable("#00ffff", "#ffffff", 14f, 1)
+                setOnClickListener { drawerLayout.closeDrawer(GravityCompat.START) }
+            })
+            addView(headerRow)
+
+            addView(makeDrawerBtn("SHOP UNIQUE", "#15151f", "#00ffff") {
+                drawerLayout.closeDrawer(GravityCompat.START)
+                openShopPanel(0, DrawerSource.LEFT)
+            })
+            addView(makeDrawerBtn("LEVELS LOCK", "#15151f", "#00ffff") {
+                drawerLayout.closeDrawer(GravityCompat.START)
+                openLevelsPanel(DrawerSource.LEFT)
+            })
+            addView(makeDrawerBtn("REAL SNAKE 10", "#10281c", "#00ff88") {
+                drawerLayout.closeDrawer(GravityCompat.START)
+                openRealSnakeLevelsPanel(DrawerSource.LEFT)
+            })
+            addView(makeDrawerBtn("SPIN WHEEL", "#15151f", "#00ff88") {
+                drawerLayout.closeDrawer(GravityCompat.START)
+                openSpinWheelPanel(DrawerSource.LEFT)
+            })
+            addView(makeDrawerBtn("EXIT APP", "#ff4444", "#ffffff") {
+                drawerLayout.closeDrawer(GravityCompat.START)
+                showExitConfirmDialog()
+            })
+        }
+    }
+
+    private fun buildRightDrawer(): LinearLayout {
+        return LinearLayout(this).apply {
+            layoutParams = DrawerLayout.LayoutParams(dp(180), DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.END)
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(112), dp(12), dp(20))
+            setBackgroundColor(Color.parseColor("#0c0c16"))
+
+            val headerRow = LinearLayout(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(10)
+                }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            headerRow.addView(TextView(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = "RIGHT MENU"
+                setTextColor(Color.parseColor("#00ff88"))
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            headerRow.addView(Button(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+                text = "X"
+                setTextColor(Color.BLACK)
+                textSize = 10.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, 0, 0, 0)
+                background = makeBoxDrawable("#00ff88", "#ffffff", 14f, 1)
+                setOnClickListener { drawerLayout.closeDrawer(GravityCompat.END) }
+            })
+            addView(headerRow)
+
+            addView(makeDrawerBtn("SETTINGS", "#00ff88", "#000000") {
+                drawerLayout.closeDrawer(GravityCompat.END)
+                openSettingsPanel(DrawerSource.RIGHT)
+            })
+            addView(makeDrawerBtn("SOUND ON/OFF", "#15151f", "#00ffff") {
+                drawerLayout.closeDrawer(GravityCompat.END)
+                toggleSound()
+            })
+            addView(makeDrawerBtn("OK PAUSE/PLAY", "#00ffff", "#000000") {
+                drawerLayout.closeDrawer(GravityCompat.END)
+                if (activeMode == ActiveMode.REAL_SNAKE_10) {
+                    realSnakeView.togglePauseMatch()
+                } else {
+                    gameView.togglePauseMatch()
+                }
+            })
+        }
+    }
+
+    private fun pauseCurrentGame() {
+        if (activeMode == ActiveMode.REAL_SNAKE_10) {
+            realSnakeView.pauseMatch()
+        } else {
+            gameView.pauseMatch()
+        }
+    }
+
+    private fun showExitConfirmDialog() {
+        pauseCurrentGame()
+        AlertDialog.Builder(this)
+            .setTitle("EXIT ${GameData.GAME_NAME.uppercase()}")
+            .setMessage("Are you sure you want to exit the game?")
+            .setPositiveButton("YES") { _, _ ->
+                finishAffinity()
+            }
+            .setNegativeButton("NO") { dialog, _ ->
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun buildLoadingOverlay(): FrameLayout {
+        val overlay = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.BLACK)
+            visibility = View.VISIBLE
             isClickable = true
             isFocusable = true
         }
 
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = pillBg("#0d1526", accentHex, 16f)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+        val centerCol = LinearLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER
-            ).apply {
-                setMargins(dp(16), dp(36), dp(16), dp(36))
-            }
-        }
-
-        val tvTitle = TextView(this).apply {
-            text = titleText
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor(accentHex))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(8))
-        }
-        card.addView(tvTitle)
-
-        val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(400)
             )
-        }
-        val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
         }
-        buildBody(body)
-        scroll.addView(body)
-        card.addView(scroll)
 
-        val btnClose = Button(this).apply {
-            text = "CLOSE"
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#050811"))
-            background = pillBg(accentHex, accentHex, 10f)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(40)
+        val logoBox = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)).apply {
+                bottomMargin = dp(18)
+            }
+            text = "SGS"
+            gravity = Gravity.CENTER
+            setTextColor(Color.BLACK)
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#00ff88"), Color.CYAN)
             ).apply {
-                topMargin = dp(10)
-            }
-            setOnClickListener {
-                dismissActiveDialog()
-                if (!isGameOver) {
-                    isPaused = false
-                    gameView.resumeGame()
-                    updatePauseButtons()
-                }
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(2), Color.WHITE)
             }
         }
-        card.addView(btnClose)
+        centerCol.addView(logoBox)
 
-        overlay.addView(card)
-        root.addView(overlay)
-        activeOverlay = overlay
-        activeDialog = card
-    }
-
-    private fun dismissActiveDialog() {
-        activeOverlay?.let { ov ->
-            (ov.parent as? ViewGroup)?.removeView(ov)
+        val stepsCol = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(270), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(14)
+            }
+            orientation = LinearLayout.VERTICAL
         }
-        activeOverlay = null
-        activeDialog = null
-    }
 
-    private fun openClassicLevelsDialog() {
-        showCustomDialog("LEVELS (1-15)", "#ffbe0b") { body ->
-            for (i in GameData.levels.indices) {
-                val lv = i + 1
-                val cfg = GameData.levels[i]
-                val unlocked = prefs.getBoolean("lvUnlock_$lv", lv == 1)
-                val cost = GameData.levelCosts.getOrElse(i) { 0 }
-
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = pillBg("#121c30", "#273b5e", 10f)
-                    setPadding(dp(10), dp(8), dp(10), dp(8))
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        bottomMargin = dp(6)
-                    }
-                }
-
-                val tv = TextView(this).apply {
-                    text = "${cfg.name}\n${if (unlocked) "UNLOCKED" else "COST: $cost COIN"}"
-                    textSize = 12f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(Color.WHITE)
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                }
-
-                val act = Button(this).apply {
-                    text = if (unlocked) "PLAY" else "UNLOCK"
-                    textSize = 11f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(Color.parseColor("#050811"))
-                    background = pillBg(if (unlocked) "#00f5d4" else "#ffbe0b", "#ffffff", 8f)
-                    layoutParams = LinearLayout.LayoutParams(dp(78), dp(34))
-                    setOnClickListener {
-                        if (unlocked) {
-                            realWorldActive = false
-                            currentLevel = lv
-                            prefs.edit()
-                                .putBoolean("rswActive", false)
-                                .putInt("curLv", currentLevel)
-                                .apply()
-                            dismissActiveDialog()
-                            refreshAllUi()
-                        } else if (coins >= cost) {
-                            coins -= cost
-                            persistCoins()
-                            prefs.edit().putBoolean("lvUnlock_$lv", true).apply()
-                            openClassicLevelsDialog()
-                        } else {
-                            openSimpleAlert("NOT ENOUGH COIN", "Need $cost coins to unlock ${cfg.name}.")
-                        }
-                    }
-                }
-
-                row.addView(tv)
-                row.addView(act)
-                body.addView(row)
+        val initialLabels = listOf(
+            "☐ Engine Starting...",
+            "☐ Levels Checking...",
+            "☐ Skins Checking...",
+            "☐ Coins & Local Sync...",
+            "☐ Player Ready..."
+        )
+        stepViews = initialLabels.map { label ->
+            TextView(this).apply {
+                text = label
+                setTextColor(Color.parseColor("#666666"))
+                textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, dp(3), 0, dp(3))
+                stepsCol.addView(this)
             }
         }
-    }
+        centerCol.addView(stepsCol)
 
-    private fun openRealSnakeWorldDialog() {
-        showCustomDialog("REAL SNAKE WORLD (1-10)", "#22c55e") { body ->
-            for (i in GameData.realWorldSpecies.indices) {
-                val sp = GameData.realWorldSpecies[i]
-                val lv = sp.levelNum
-                val unlocked = prefs.getBoolean("rswUnlock_$lv", lv == 1)
-                val cost = GameData.realWorldLevelCosts.getOrElse(i) { 0 }
-                val bestForThis = getRealWorldBestForLevel(lv)
-
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = pillBg("#121c30", sp.borderHex, 10f)
-                    setPadding(dp(10), dp(8), dp(10), dp(8))
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        bottomMargin = dp(6)
-                    }
-                }
-
-                val tv = TextView(this).apply {
-                    text = "LV$lv: ${sp.name}\n${sp.desc} | BEST: $bestForThis"
-                    textSize = 11.5f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(Color.parseColor(sp.themeHex))
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        rightMargin = dp(6)
-                    }
-                }
-
-                val act = Button(this).apply {
-                    text = if (unlocked) "PLAY" else "$cost"
-                    textSize = 11f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(Color.parseColor("#050811"))
-                    background = pillBg(if (unlocked) sp.themeHex else "#ffbe0b", "#ffffff", 8f)
-                    layoutParams = LinearLayout.LayoutParams(dp(74), dp(34))
-                    setOnClickListener {
-                        if (unlocked) {
-                            realWorldActive = true
-                            currentRealWorldLevel = lv
-                            prefs.edit()
-                                .putBoolean("rswActive", true)
-                                .putInt("rswCurLv", lv)
-                                .apply()
-                            dismissActiveDialog()
-                            refreshAllUi()
-                        } else if (coins >= cost) {
-                            coins -= cost
-                            persistCoins()
-                            prefs.edit().putBoolean("rswUnlock_$lv", true).apply()
-                            openRealSnakeWorldDialog()
-                        } else {
-                            openSimpleAlert("NOT ENOUGH COIN", "Need $cost coins to unlock LV$lv ${sp.name}.")
-                        }
-                    }
-                }
-
-                row.addView(tv)
-                row.addView(act)
-                body.addView(row)
-            }
-        }
-    }
-
-    private fun addShopCategoryHeader(parent: LinearLayout, title: String, colorHex: String) {
-        val tv = TextView(this).apply {
-            text = title
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor(colorHex))
-            setPadding(0, dp(8), 0, dp(4))
-        }
-        parent.addView(tv)
-    }
-
-    private fun openShopDialog() {
-        showCustomDialog("SHOP UNIQUE", "#ff00ff") { body ->
-            val hdr = TextView(this).apply {
-                text = "Your Coins: $coins"
-                textSize = 13f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.parseColor("#ffbe0b"))
-                gravity = Gravity.CENTER
-                setPadding(0, 0, 0, dp(6))
-            }
-            body.addView(hdr)
-
-            addShopCategoryHeader(body, "FOOD SHAPE", "#ff3b30")
-            GameData.foodItems.forEachIndexed { idx, item ->
-                val owned = prefs.getBoolean("fP_$idx", idx == 0)
-                val eq = foodIdx == idx
-                addShopRow(body, item.name, item.price, owned, eq, item.colorHex) {
-                    if (owned) {
-                        foodIdx = idx
-                        prefs.edit().putInt("fEq", idx).apply()
-                    } else if (coins >= item.price) {
-                        coins -= item.price
-                        persistCoins()
-                        prefs.edit().putBoolean("fP_$idx", true).putInt("fEq", idx).apply()
-                        foodIdx = idx
-                    } else {
-                        openSimpleAlert("LOW COINS", "Need ${item.price} coins.")
-                    }
-                    gameView.updateVisualSettings(soundOn, vibrationOn, trailOn, foodIdx, bodyIdx, fullIdx, headIdx)
-                    openShopDialog()
-                }
-            }
-
-            addShopCategoryHeader(body, "BODY PATTERN", "#00f5d4")
-            GameData.bodyItems.forEachIndexed { idx, item ->
-                val owned = prefs.getBoolean("bP_$idx", idx == 0)
-                val eq = bodyIdx == idx
-                addShopRow(body, item.name, item.price, owned, eq, item.colorHex) {
-                    if (owned) {
-                        bodyIdx = idx
-                        prefs.edit().putInt("bEq", idx).apply()
-                    } else if (coins >= item.price) {
-                        coins -= item.price
-                        persistCoins()
-                        prefs.edit().putBoolean("bP_$idx", true).putInt("bEq", idx).apply()
-                        bodyIdx = idx
-                    } else {
-                        openSimpleAlert("LOW COINS", "Need ${item.price} coins.")
-                    }
-                    gameView.updateVisualSettings(soundOn, vibrationOn, trailOn, foodIdx, bodyIdx, fullIdx, headIdx)
-                    openShopDialog()
-                }
-            }
-
-            addShopCategoryHeader(body, "FULL COMPACT", "#ffbe0b")
-            GameData.fullBodies.forEachIndexed { idx, item ->
-                val owned = prefs.getBoolean("fbP_$idx", idx == 0)
-                val eq = fullIdx == idx
-                addShopRow(body, item.name, item.price, owned, eq, item.dotHex) {
-                    if (owned) {
-                        fullIdx = idx
-                        prefs.edit().putInt("fbEq", idx).apply()
-                    } else if (coins >= item.price) {
-                        coins -= item.price
-                        persistCoins()
-                        prefs.edit().putBoolean("fbP_$idx", true).putInt("fbEq", idx).apply()
-                        fullIdx = idx
-                    } else {
-                        openSimpleAlert("LOW COINS", "Need ${item.price} coins.")
-                    }
-                    gameView.updateVisualSettings(soundOn, vibrationOn, trailOn, foodIdx, bodyIdx, fullIdx, headIdx)
-                    openShopDialog()
-                }
-            }
-
-            addShopCategoryHeader(body, "HEAD CHARACTER", "#00ff88")
-            GameData.heads.forEachIndexed { idx, item ->
-                val owned = prefs.getBoolean("hP_$idx", idx == 0)
-                val eq = headIdx == idx
-                addShopRow(body, "${item.emoji} ${item.name}", item.price, owned, eq, item.colorHex) {
-                    if (owned) {
-                        headIdx = idx
-                        prefs.edit().putInt("hEq", idx).apply()
-                    } else if (coins >= item.price) {
-                        coins -= item.price
-                        persistCoins()
-                        prefs.edit().putBoolean("hP_$idx", true).putInt("hEq", idx).apply()
-                        headIdx = idx
-                    } else {
-                        openSimpleAlert("LOW COINS", "Need ${item.price} coins.")
-                    }
-                    gameView.updateVisualSettings(soundOn, vibrationOn, trailOn, foodIdx, bodyIdx, fullIdx, headIdx)
-                    openShopDialog()
-                }
-            }
-        }
-    }
-
-    private fun addShopRow(
-        parent: LinearLayout,
-        title: String,
-        price: Int,
-        owned: Boolean,
-        equipped: Boolean,
-        accentHex: String,
-        onClick: () -> Unit
-    ) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = pillBg("#121c30", "#273b5e", 10f)
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
+        val barBg = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(260), dp(8)).apply {
                 bottomMargin = dp(6)
             }
+            background = makeBoxDrawable("#1a1a1a", "#1a1a1a", 10f, 0)
+            clipToOutline = true
         }
-        val tv = TextView(this).apply {
-            text = "$title (${if (owned) "OWNED" else "$price C"})"
-            textSize = 11.5f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        progressBarFill = View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(Color.parseColor("#00ff88"))
         }
-        val btn = Button(this).apply {
-            text = if (equipped) "USING" else if (owned) "USE" else "BUY"
-            textSize = 10.5f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#050811"))
-            background = pillBg(if (equipped) "#00f5d4" else accentHex, "#ffffff", 8f)
-            layoutParams = LinearLayout.LayoutParams(dp(72), dp(32))
-            setOnClickListener { onClick() }
+        barBg.addView(progressBarFill)
+        centerCol.addView(barBg)
+
+        loadPercentText = TextView(this).apply {
+            text = "0%"
+            setTextColor(Color.parseColor("#00ff88"))
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
         }
-        row.addView(tv)
-        row.addView(btn)
-        parent.addView(row)
+        centerCol.addView(loadPercentText)
+
+        overlay.addView(centerCol)
+        return overlay
     }
 
-    private fun openSpinWheelDialog() {
-        showCustomDialog("SPIN WHEEL", "#3a86ff") { body ->
-            val info = TextView(this).apply {
-                text = "Spin to win 1500, 2000, or 3000 coins!"
-                textSize = 13f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                setPadding(0, dp(8), 0, dp(12))
-            }
-            body.addView(info)
+    private fun startFiveStepLoading() {
+        loadProgress = 0
+        loadingFinished = false
 
-            val btnSpin = Button(this).apply {
-                text = "SPIN NOW"
-                textSize = 14f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.parseColor("#050811"))
-                background = pillBg("#ffbe0b", "#ffffff", 10f)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
-                setOnClickListener {
-                    isEnabled = false
-                    adManager?.showSpinRewardedAd {
-                        val reward = GameData.spinRewards[Random.nextInt(GameData.spinRewards.size)]
-                        coins += reward
-                        persistCoins()
-                        dismissActiveDialog()
-                        openSimpleAlert("SPIN REWARD", "You won +$reward coins! Total: $coins")
-                    }
-                }
-            }
-            body.addView(btnSpin)
-        }
-    }
-
-    private fun openPlayerIdDialog() {
-        showCustomDialog("PLAYER ID", "#00f5d4") { body ->
-            val input = EditText(this).apply {
-                setText(playerId)
-                inputType = InputType.TYPE_CLASS_TEXT
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.GRAY)
-                background = pillBg("#121c30", "#00f5d4", 8f)
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = dp(10)
-                }
-            }
-            body.addView(input)
-
-            val btnSave = Button(this).apply {
-                text = "SAVE ID"
-                textSize = 13f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.parseColor("#050811"))
-                background = pillBg("#00f5d4", "#ffffff", 8f)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
-                setOnClickListener {
-                    val cleaned = input.text.toString().trim().take(18)
-                    if (cleaned.isNotEmpty()) {
-                        playerId = cleaned
-                        prefs.edit().putString("playerId", playerId).apply()
-                        updateIdAndSpeedBoxes()
-                        dismissActiveDialog()
-                    }
-                }
-            }
-            body.addView(btnSave)
-        }
-    }
-
-    private fun openGameInfoDialog() {
-        showCustomDialog("GAME INFO", "#ffbe0b") { body ->
-            val tv = TextView(this).apply {
-                text = "${GameData.GAME_NAME} - ${GameData.BRAND}\n" +
-                    "Studio: ${GameData.STUDIO}\n" +
-                    "Developer: ${GameData.DEVELOPER}\n\n" +
-                    "• Classic 15 Levels + Real Snake World (10 Species)\n" +
-                    "• Per-level independent best score saving\n" +
-                    "• Wrap-around smooth slither in Real Snake World"
-                textSize = 12.5f
-                setTextColor(Color.WHITE)
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-            }
-            body.addView(tv)
-        }
-    }
-
-    private fun openSimpleAlert(title: String, message: String) {
-        showCustomDialog(title, "#ffbe0b") { body ->
-            val tv = TextView(this).apply {
-                text = message
-                textSize = 13.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                setPadding(dp(8), dp(16), dp(8), dp(16))
-            }
-            body.addView(tv)
-        }
-    }
-
-    override fun onScoreChanged(score: Int, best: Int) {
-        saveActiveBestScore(best)
-        val shownBest = max(best, getActiveBestScore())
-        tvScoreBox.text = "SCORE: $score | BEST: $shownBest"
-    }
-
-    override fun onCoinsChanged(coins: Int) {
-        this.coins = max(0, coins)
-        prefs.edit().putString("sgs_secure_c", GameData.encodeCoins(this.coins)).apply()
-        updateCoinsBadge()
-    }
-
-    override fun onGameOver(finalScore: Int, isNewBest: Boolean) {
-        saveActiveBestScore(finalScore)
-        isGameOver = true
-        isPaused = true
-        updatePauseButtons()
-        val best = getActiveBestScore()
-        val modeLabel = if (realWorldActive) {
-            "RW$currentRealWorldLevel (${GameData.safeRealSnakeSpecies(currentRealWorldLevel).name})"
-        } else {
-            GameData.safeLevel(currentLevel).name
-        }
-        openSimpleAlert(
-            "GAME OVER",
-            "Mode: $modeLabel\nScore: $finalScore\nBest: $best${if (isNewBest) " (NEW BEST!)" else ""}"
+        val completedSteps = listOf(
+            "☑ Engine Hissing Active - SGS Core",
+            "☑ 15 Levels OK - 15 Snakes Found",
+            "☑ Skins OK - Food Body Head Ready",
+            "☑ Coins Encrypted & Local Secure",
+            "☑ Player Ready - Snake Changer SGS"
         )
-    }
+        val thresholds = listOf(5, 28, 48, 70, 88)
 
-    override fun onFirstMove() {
-        isPaused = false
-        isGameOver = false
-        updatePauseButtons()
-    }
+        val tick = object : Runnable {
+            override fun run() {
+                if (loadingFinished) return
+                loadProgress = (loadProgress + 4).coerceAtMost(100)
+                loadPercentText.text = "$loadProgress%"
 
-    private fun setupBackHandling() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (activeDialog != null) {
-                    dismissActiveDialog()
-                    if (!isGameOver) {
-                        isPaused = false
-                        gameView.resumeGame()
-                        updatePauseButtons()
+                val maxFillWidth = dp(260)
+                progressBarFill.layoutParams = FrameLayout.LayoutParams(
+                    (maxFillWidth * loadProgress) / 100,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+
+                for (i in thresholds.indices) {
+                    if (loadProgress >= thresholds[i]) {
+                        stepViews[i].text = completedSteps[i]
+                        stepViews[i].setTextColor(Color.parseColor("#00ff88"))
                     }
-                    return
                 }
-                if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
-                    drawerLayout.closeDrawer(GravityCompat.START)
-                    return
+
+                if (loadProgress >= 100) {
+                    finishLoadingAndEnterGame()
+                } else {
+                    loadingTimer = this
+                    uiHandler.postDelayed(this, 45)
                 }
-                if (drawerLayout.isDrawerOpen(GravityCompat.END)) {
-                    drawerLayout.closeDrawer(GravityCompat.END)
-                    return
-                }
-                finish()
             }
+        }
+        loadingTimer = tick
+        uiHandler.postDelayed(tick, 45)
+    }
+
+    private fun finishLoadingAndEnterGame() {
+        if (loadingFinished) return
+        loadingFinished = true
+        loadingTimer?.let { uiHandler.removeCallbacks(it) }
+        loadingOverlay.visibility = View.GONE
+        syncAllUi()
+        gameView.startNewMatch(autoBegin = false)
+    }
+
+    private fun openRealSnakeLevelsPanel(source: DrawerSource = DrawerSource.NONE) {
+        pauseCurrentGame()
+        showPanel(title = "REAL SNAKE WORLD - 10 Species Arena", source = source) { body ->
+            GameData.realSnakeLevels.forEach { sp ->
+                val unlocked = isRealSnakeUnlocked(sp.id)
+                val best = getRealSnakeBest(sp.id)
+                val isSelected = activeMode == ActiveMode.REAL_SNAKE_10 && currentRealSnakeLevel == sp.id
+
+                val borderHex = when {
+                    isSelected -> sp.controlBorderHex
+                    unlocked -> "#00ff88"
+                    else -> "#ff4444"
+                }
+
+                val card = LinearLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(8)
+                    }
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = makeBoxDrawable("#141918", borderHex, 12f, 2)
+                }
+
+                val infoCol = LinearLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    orientation = LinearLayout.VERTICAL
+                }
+                val costLabel = if (sp.unlockCost == 0) "FREE" else "${sp.unlockCost} Coin"
+                infoCol.addView(TextView(this).apply {
+                    text = "R${sp.id}. ${sp.name} - $costLabel"
+                    setTextColor(Color.parseColor(sp.foodHex))
+                    textSize = 11f
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+                infoCol.addView(TextView(this).apply {
+                    text = "${sp.desc} | Best: $best"
+                    setTextColor(Color.parseColor("#cccccc"))
+                    textSize = 8.8f
+                })
+                infoCol.addView(TextView(this).apply {
+                    text = if (unlocked) "UNLOCKED - Large Arena" else "LOCKED - ${sp.unlockCost} Coin"
+                    setTextColor(if (unlocked) Color.parseColor("#00ff88") else Color.parseColor("#ff4444"))
+                    textSize = 8.8f
+                })
+                card.addView(infoCol)
+
+                val actionBtn = Button(this).apply {
+                    text = if (unlocked) "PLAY" else "UNLOCK ${sp.unlockCost}"
+                    setTextColor(if (unlocked) Color.BLACK else Color.WHITE)
+                    textSize = 9.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(dp(11), dp(6), dp(11), dp(6))
+                    background = makeBoxDrawable(
+                        if (unlocked) sp.foodHex else "#444444",
+                        if (unlocked) sp.foodHex else "#444444",
+                        18f,
+                        0
+                    )
+                    setOnClickListener {
+                        if (unlocked) {
+                            enterRealSnakeLevel(sp.id)
+                            closePanel(returnToDrawer = false)
+                        } else if (coins >= sp.unlockCost) {
+                            updateCoins(coins - sp.unlockCost)
+                            prefs.edit().putBoolean("rsw_unlock_${sp.id}", true).apply()
+                            enterRealSnakeLevel(sp.id)
+                            closePanel(returnToDrawer = false)
+                        } else {
+                            showSimpleDialog("Not Enough Coins", "Need ${sp.unlockCost} Coins. You have $coins Coins.")
+                        }
+                    }
+                }
+                card.addView(actionBtn)
+                body.addView(card)
+            }
+        }
+    }
+
+    private fun enterRealSnakeLevel(levelId: Int) {
+        gameView.stopLoop()
+        activeMode = ActiveMode.REAL_SNAKE_10
+        currentRealSnakeLevel = levelId.coerceIn(1, 10)
+        prefs.edit().putInt("rsw_curLv", currentRealSnakeLevel).apply()
+
+        gameView.visibility = View.GONE
+        realSnakeView.visibility = View.VISIBLE
+
+        applyArenaAndControlsForMode()
+        realSnakeView.setSpeciesLevel(currentRealSnakeLevel, autoBegin = true)
+        syncAllUi()
+    }
+
+    private fun enterLegacyLevel(levelId: Int) {
+        realSnakeView.stopLoop()
+        activeMode = ActiveMode.LEGACY_15
+        currentLevel = levelId.coerceIn(1, 15)
+        prefs.edit().putInt("curLv", currentLevel).apply()
+
+        realSnakeView.visibility = View.GONE
+        gameView.visibility = View.VISIBLE
+
+        applyArenaAndControlsForMode()
+        syncAllUi()
+        gameView.startNewMatch(autoBegin = true)
+    }
+
+    private fun applyArenaAndControlsForMode() {
+        if (activeMode == ActiveMode.REAL_SNAKE_10) {
+            val sp = GameData.safeRealSnake(currentRealSnakeLevel)
+            canvasFrame.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(250)
+            )
+            canvasFrame.background = makeBoxDrawable(sp.bg2, sp.controlBorderHex, 14f, 2)
+
+            dpadButtons.forEach { btn ->
+                btn.background = makeBoxDrawable(sp.controlBgHex, sp.controlBorderHex, 14f, 2)
+                btn.setTextColor(Color.parseColor(sp.foodHex))
+            }
+            okControlBtn.background = makeBoxDrawable(sp.foodHex, sp.controlBorderHex, 14f, 2)
+            okControlBtn.setTextColor(Color.BLACK)
+        } else {
+            canvasFrame.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(164)
+            )
+            canvasFrame.background = makeBoxDrawable("#000000", "#00ffff", 12f, 2)
+
+            dpadButtons.forEach { btn ->
+                btn.background = makeBoxDrawable("#15151f", "#6600ffff", 14f, 2)
+                btn.setTextColor(Color.CYAN)
+            }
+            okControlBtn.background = makeBoxDrawable("#00ffff", "#00ffff", 14f, 2)
+            okControlBtn.setTextColor(Color.BLACK)
+        }
+        canvasFrame.requestLayout()
+    }
+
+    private fun openSettingsPanel(source: DrawerSource = DrawerSource.NONE) {
+        pauseCurrentGame()
+        showPanel(title = "SETTINGS & PRIVACY POLICY - ${GameData.GAME_NAME}", source = source) { body ->
+            body.addView(makeInfoCard(
+                title = "${GameData.GAME_NAME.uppercase()} - ${GameData.BRAND}",
+                lines = listOf(
+                    "ID: $playerId",
+                    "Lv: $currentLevel | Coin: $coins | Best: $highScore"
+                ),
+                borderHex = "#00ffff",
+                titleHex = "#00ffff"
+            ))
+
+            val rateCard = LinearLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                }
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = makeBoxDrawable("#111111", "#ffeb3b", 12f, 2)
+            }
+            rateCard.addView(TextView(this).apply {
+                text = "Rating 3+"
+                setTextColor(Color.parseColor("#ffeb3b"))
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            rateCard.addView(TextView(this).apply {
+                text = "Tap to Rate & Write Message (+${GameData.RATE_BONUS_COINS} Bonus Coins)"
+                setTextColor(Color.parseColor("#aaaaaa"))
+                textSize = 9.5f
+                setPadding(0, dp(3), 0, dp(6))
+            })
+            rateCard.addView(Button(this).apply {
+                text = "RATE US"
+                setTextColor(Color.BLACK)
+                textSize = 10.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(18), dp(5), dp(18), dp(5))
+                background = makeBoxDrawable("#ffeb3b", "#ffeb3b", 20f, 0)
+                setOnClickListener {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GameData.RATE_US_URL)))
+                    } catch (_: Exception) {
+                    }
+                    if (!prefs.getBoolean("rated", false)) {
+                        prefs.edit().putBoolean("rated", true).apply()
+                        updateCoins(coins + GameData.RATE_BONUS_COINS)
+                        showSimpleDialog("Rating Recorded", "+${GameData.RATE_BONUS_COINS} Bonus Coins Added!")
+                    }
+                }
+            })
+            body.addView(rateCard)
+
+            body.addView(makeToggleRow("Sound Effects", soundOn) {
+                toggleSound()
+                openSettingsPanel(source)
+            })
+            body.addView(makeToggleRow("Vibration", vibOn) {
+                vibOn = !vibOn
+                prefs.edit().putBoolean("vibOn", vibOn).apply()
+                gameView.configureSettings(soundOn, vibOn, trailOn)
+                realSnakeView.configureSettings(soundOn, vibOn)
+                openSettingsPanel(source)
+            })
+            body.addView(makeToggleRow("Trail Effect", trailOn) {
+                trailOn = !trailOn
+                prefs.edit().putBoolean("trailOn", trailOn).apply()
+                gameView.configureSettings(soundOn, vibOn, trailOn)
+                openSettingsPanel(source)
+            })
+
+            val resetRow = LinearLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(2)
+                    bottomMargin = dp(8)
+                }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = makeBoxDrawable("#111111", "#222222", 10f, 1)
+            }
+            resetRow.addView(TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = "Secure Data Reset (Clears Score Only)"
+                setTextColor(Color.WHITE)
+                textSize = 10.5f
+            })
+            resetRow.addView(Button(this).apply {
+                text = "SECURE RESET"
+                setTextColor(Color.WHITE)
+                textSize = 9.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = makeBoxDrawable("#ff4444", "#ff4444", 18f, 0)
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Secure Reset")
+                        .setMessage("Reset your high score only? Coins, Levels & Shop items stay safe.")
+                        .setPositiveButton("YES") { _, _ ->
+                            highScore = 0
+                            prefs.edit().putInt("h", 0).apply()
+                            syncAllUi()
+                            openSettingsPanel(source)
+                        }
+                        .setNegativeButton("NO", null)
+                        .show()
+                }
+            })
+            body.addView(resetRow)
+
+            body.addView(makeInfoCard(
+                title = "Game Info & Privacy Policy",
+                lines = listOf(
+                    "• Game: ${GameData.GAME_NAME} (${GameData.BRAND})",
+                    "• Studio: ${GameData.STUDIO} | Developer: ${GameData.DEVELOPER}",
+                    "• Age Rating: Everyone (3+)",
+                    "• Local Storage: Coins, scores, levels, and settings stay saved on your device.",
+                    "• Ads: Banner and rewarded ads are served via Start.io.",
+                    "• Permissions: Internet & network access are used for ads and updates, and vibrate/notifications are only for gameplay feedback."
+                ),
+                borderHex = "#00ff88",
+                titleHex = "#00ff88"
+            ))
+        }
+    }
+
+    private fun openLevelsPanel(source: DrawerSource = DrawerSource.NONE) {
+        pauseCurrentGame()
+        showPanel(title = "LEVELS - 15 Levels 15 Snakes", source = source) { body ->
+            for (lv in 1..15) {
+                val cfg = GameData.safeLevel(lv)
+                val fullModel = GameData.safeFull(cfg.full)
+                val cost = GameData.levelCosts[lv - 1]
+                val unlocked = isLevelUnlocked(lv)
+                val isCurrent = activeMode == ActiveMode.LEGACY_15 && currentLevel == lv
+
+                val borderHex = when {
+                    isCurrent -> "#00ffff"
+                    unlocked -> "#00ff88"
+                    else -> "#ff4444"
+                }
+
+                val card = LinearLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(8)
+                    }
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = makeBoxDrawable("#15151f", borderHex, 12f, 2)
+                }
+
+                val infoCol = LinearLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    orientation = LinearLayout.VERTICAL
+                }
+                val costLabel = if (cost == 0) "FREE" else "${cost} Coin"
+                infoCol.addView(TextView(this).apply {
+                    text = "Lv$lv ${fullModel.name} - $costLabel"
+                    setTextColor(Color.WHITE)
+                    textSize = 11f
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+                infoCol.addView(TextView(this).apply {
+                    text = if (unlocked) "UNLOCKED - 15 Snakes Unique" else "LOCK ${cost} Coin"
+                    setTextColor(if (unlocked) Color.parseColor("#00ff88") else Color.parseColor("#ff4444"))
+                    textSize = 9f
+                })
+                card.addView(infoCol)
+
+                val actionBtn = Button(this).apply {
+                    text = if (unlocked) "PLAY" else "UNLOCK $cost"
+                    setTextColor(if (unlocked) Color.BLACK else Color.WHITE)
+                    textSize = 10f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    background = makeBoxDrawable(
+                        if (unlocked) "#ffeb3b" else "#444444",
+                        if (unlocked) "#ffeb3b" else "#444444",
+                        18f,
+                        0
+                    )
+                    setOnClickListener {
+                        if (unlocked) {
+                            enterLegacyLevel(lv)
+                            closePanel(returnToDrawer = false)
+                        } else if (coins >= cost) {
+                            updateCoins(coins - cost)
+                            prefs.edit()
+                                .putBoolean("lvUnlock_$lv", true)
+                                .apply()
+                            enterLegacyLevel(lv)
+                            closePanel(returnToDrawer = false)
+                        } else {
+                            showSimpleDialog("Not Enough Coins", "Need $cost Coins. You have $coins Coins.")
+                        }
+                    }
+                }
+                card.addView(actionBtn)
+                body.addView(card)
+            }
+        }
+    }
+
+    private fun openSpinWheelPanel(source: DrawerSource = DrawerSource.NONE) {
+        pauseCurrentGame()
+        adManager.preloadSpinRewardedAd()
+        showPanel(title = "SPIN WHEEL - Reward 1500/2000/3000 Coins", source = source) { body ->
+            val wrap = LinearLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+            }
+
+            val wheelView = object : View(this) {
+                var angleDeg = 0f
+                private val slicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+                private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textAlign = Paint.Align.CENTER
+                    typeface = Typeface.DEFAULT_BOLD
+                }
+                private val colors = listOf(
+                    Color.CYAN,
+                    Color.MAGENTA,
+                    Color.WHITE,
+                    Color.YELLOW,
+                    Color.parseColor("#00ff88"),
+                    Color.parseColor("#ff9900")
+                )
+                private val labels = listOf("1500", "2000", "3000", "1500", "2000", "3000")
+
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    val cx = width * 0.5f
+                    val cy = height * 0.5f
+                    val radius = minOf(width, height) * 0.45f
+
+                    canvas.save()
+                    canvas.rotate(angleDeg, cx, cy)
+                    for (i in 0 until 6) {
+                        slicePaint.color = colors[i]
+                        canvas.drawArc(
+                            cx - radius, cy - radius, cx + radius, cy + radius,
+                            i * 60f, 60f, true, slicePaint
+                        )
+                        val midRad = Math.toRadians((i * 60 + 30).toDouble())
+                        val lx = cx + (Math.cos(midRad) * radius * 0.62f).toFloat()
+                        val ly = cy + (Math.sin(midRad) * radius * 0.62f).toFloat()
+                        labelPaint.color = Color.BLACK
+                        labelPaint.textSize = 24f
+                        canvas.drawText(labels[i], lx, ly + 8f, labelPaint)
+                    }
+                    canvas.restore()
+
+                    slicePaint.color = Color.BLACK
+                    canvas.drawCircle(cx, cy, radius * 0.22f, slicePaint)
+                    labelPaint.color = Color.CYAN
+                    labelPaint.textSize = 22f
+                    canvas.drawText("SGS", cx, cy + 7f, labelPaint)
+                }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(dp(180), dp(180)).apply {
+                    bottomMargin = dp(12)
+                }
+            }
+            wrap.addView(wheelView)
+
+            val resultText = TextView(this).apply {
+                text = "Current Coins: $coins"
+                setTextColor(Color.parseColor("#00ff88"))
+                textSize = 12.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, 0, 0, dp(10))
+            }
+            wrap.addView(resultText)
+
+            val spinBtn = Button(this).apply {
+                text = "SPIN WHEEL (+1500 / 2000 / 3000)"
+                setTextColor(Color.BLACK)
+                textSize = 10.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(18), dp(8), dp(18), dp(8))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.CYAN, Color.MAGENTA)
+                ).apply { cornerRadius = dp(24).toFloat() }
+            }
+
+            fun startWheelSpin() {
+                resultText.text = "Spinning..."
+                val reward = GameData.spinRewards[Random.nextInt(GameData.spinRewards.size)]
+                val startAngle = wheelView.angleDeg % 360f
+                val targetAngle = startAngle + 1440f + Random.nextInt(360).toFloat()
+                wheelAnimator?.cancel()
+                wheelAnimator = ValueAnimator.ofFloat(startAngle, targetAngle).apply {
+                    duration = 2200L
+                    interpolator = DecelerateInterpolator()
+                    addUpdateListener { anim ->
+                        wheelView.angleDeg = anim.animatedValue as Float
+                        wheelView.invalidate()
+                    }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            updateCoins(coins + reward)
+                            resultText.text = "Won +$reward Coins! Total: $coins"
+                            spinBtn.isEnabled = true
+                        }
+                    })
+                    start()
+                }
+            }
+
+            spinBtn.setOnClickListener {
+                spinBtn.isEnabled = false
+                resultText.text = "Preparing Spin..."
+                adManager.showSpinRewardedAd(
+                    onProceedToSpin = {
+                        startWheelSpin()
+                    }
+                )
+            }
+            wrap.addView(spinBtn)
+            body.addView(wrap)
+        }
+    }
+
+    private fun openShopPanel(activeTab: Int, source: DrawerSource = DrawerSource.NONE) {
+        pauseCurrentGame()
+        showPanel(title = "SHOP UNIQUE - 4 Types", source = source) { body ->
+            val tabBar = HorizontalScrollView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                }
+            }
+            val tabRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            val tabNames = listOf("Food Shape", "Body Pattern", "Full Compact", "Head Char")
+            tabNames.forEachIndexed { index, label ->
+                val selected = index == activeTab
+                tabRow.addView(Button(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)).apply {
+                        rightMargin = dp(6)
+                    }
+                    text = label
+                    textSize = 9.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(if (selected) Color.BLACK else Color.WHITE)
+                    setPadding(dp(11), 0, dp(11), 0)
+                    background = makeBoxDrawable(
+                        if (selected) "#00ffff" else "#111111",
+                        if (selected) "#00ffff" else "#333333",
+                        18f,
+                        1
+                    )
+                    setOnClickListener { openShopPanel(index, source) }
+                })
+            }
+            tabBar.addView(tabRow)
+            body.addView(tabBar)
+
+            when (activeTab) {
+                0 -> GameData.foodItems.forEachIndexed { idx, item ->
+                    val unlocked = isItemUnlocked("fP", idx) || idx == 0
+                    val equipped = selectedFood == idx
+                    body.addView(makeShopRow(
+                        title = "${item.name} - ${item.shape} - ${item.price} Coin",
+                        colorHex = item.colorHex,
+                        unlocked = unlocked,
+                        equipped = equipped,
+                        price = item.price
+                    ) {
+                        if (unlocked) {
+                            selectedFood = idx
+                            prefs.edit().putInt("sel_food", idx).apply()
+                            syncAllUi()
+                            openShopPanel(0, source)
+                        } else if (coins >= item.price) {
+                            updateCoins(coins - item.price)
+                            unlockItem("fP", idx)
+                            selectedFood = idx
+                            prefs.edit().putInt("sel_food", idx).apply()
+                            syncAllUi()
+                            openShopPanel(0, source)
+                        } else {
+                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                        }
+                    })
+                }
+
+                1 -> GameData.bodyItems.forEachIndexed { idx, item ->
+                    val unlocked = isItemUnlocked("bP", idx) || idx == 0
+                    val equipped = selectedBody == idx
+                    body.addView(makeShopRow(
+                        title = "${item.name} - ${item.pattern} - ${item.price} Coin",
+                        colorHex = item.colorHex,
+                        unlocked = unlocked,
+                        equipped = equipped,
+                        price = item.price
+                    ) {
+                        if (unlocked) {
+                            selectedBody = idx
+                            prefs.edit().putInt("sel_body", idx).apply()
+                            syncAllUi()
+                            openShopPanel(1, source)
+                        } else if (coins >= item.price) {
+                            updateCoins(coins - item.price)
+                            unlockItem("bP", idx)
+                            selectedBody = idx
+                            prefs.edit().putInt("sel_body", idx).apply()
+                            syncAllUi()
+                            openShopPanel(1, source)
+                        } else {
+                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                        }
+                    })
+                }
+
+                2 -> GameData.fullBodies.forEachIndexed { idx, item ->
+                    val unlocked = isItemUnlocked("fbP", idx) || idx == 0
+                    val equipped = selectedFull == idx
+                    body.addView(makeShopRow(
+                        title = "${item.name} - ${item.pattern} - ${item.price} Coin",
+                        colorHex = item.dotHex,
+                        unlocked = unlocked,
+                        equipped = equipped,
+                        price = item.price
+                    ) {
+                        if (unlocked) {
+                            selectedFull = idx
+                            prefs.edit().putInt("sel_full", idx).apply()
+                            syncAllUi()
+                            openShopPanel(2, source)
+                        } else if (coins >= item.price) {
+                            updateCoins(coins - item.price)
+                            unlockItem("fbP", idx)
+                            selectedFull = idx
+                            prefs.edit().putInt("sel_full", idx).apply()
+                            syncAllUi()
+                            openShopPanel(2, source)
+                        } else {
+                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                        }
+                    })
+                }
+
+                else -> GameData.heads.forEachIndexed { idx, item ->
+                    val unlocked = isItemUnlocked("hP", idx) || idx == 0
+                    val equipped = selectedHead == idx
+                    body.addView(makeShopRow(
+                        title = "Head ${item.name} ${item.emoji} - ${item.price} Coin",
+                        colorHex = item.colorHex,
+                        unlocked = unlocked,
+                        equipped = equipped,
+                        price = item.price
+                    ) {
+                        if (unlocked) {
+                            selectedHead = idx
+                            prefs.edit().putInt("sel_head", idx).apply()
+                            syncAllUi()
+                            openShopPanel(3, source)
+                        } else if (coins >= item.price) {
+                            updateCoins(coins - item.price)
+                            unlockItem("hP", idx)
+                            selectedHead = idx
+                            prefs.edit().putInt("sel_head", idx).apply()
+                            syncAllUi()
+                            openShopPanel(3, source)
+                        } else {
+                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                        }
+                    })
+                }
+            }
+        }
+    }
+
+    private fun openProfilePanel() {
+        pauseCurrentGame()
+        showPanel(title = "PLAYER PROFILE & SGS ID", source = DrawerSource.NONE) { body ->
+            body.addView(makeInfoCard(
+                title = "SGS PLAYER ID: $playerId",
+                lines = listOf(
+                    "Current Level: Lv $currentLevel / 15 | Real Snake: R$currentRealSnakeLevel / 10",
+                    "Coins: $coins | High Score: $highScore",
+                    "Status: Secure ID - Locked & Protected"
+                ),
+                borderHex = "#00ffff",
+                titleHex = "#00ffff"
+            ))
+        }
+    }
+
+    private fun showPanel(title: String, source: DrawerSource, populate: (LinearLayout) -> Unit) {
+        if (source != DrawerSource.NONE) {
+            lastDrawerSource = source
+        }
+        panelContainer.removeAllViews()
+        panelContainer.visibility = View.VISIBLE
+
+        val sheet = LinearLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(112), 0, dp(16))
+            setBackgroundColor(Color.parseColor("#080810"))
+        }
+
+        val header = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.BLACK)
+        }
+        header.addView(TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            text = title
+            setTextColor(Color.CYAN)
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
         })
+        header.addView(Button(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            text = "X"
+            setTextColor(Color.BLACK)
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, 0)
+            background = makeBoxDrawable("#00ffff", "#ffffff", 17f, 2)
+            setOnClickListener { closePanel(returnToDrawer = true) }
+        })
+        sheet.addView(header)
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+        }
+        val contentCol = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            orientation = LinearLayout.VERTICAL
+        }
+        populate(contentCol)
+        scroll.addView(contentCol)
+        sheet.addView(scroll)
+
+        panelContainer.addView(sheet)
+    }
+
+    private fun closePanel(returnToDrawer: Boolean = true) {
+        wheelAnimator?.cancel()
+        panelContainer.visibility = View.GONE
+        panelContainer.removeAllViews()
+        gameView.invalidate()
+        realSnakeView.invalidate()
+
+        val sourceToRestore = lastDrawerSource
+        lastDrawerSource = DrawerSource.NONE
+        if (returnToDrawer) {
+            when (sourceToRestore) {
+                DrawerSource.LEFT -> drawerLayout.openDrawer(GravityCompat.START)
+                DrawerSource.RIGHT -> drawerLayout.openDrawer(GravityCompat.END)
+                DrawerSource.NONE -> Unit
+            }
+        }
+    }
+
+    private fun toggleSound() {
+        soundOn = !soundOn
+        prefs.edit().putBoolean("soundOn", soundOn).apply()
+        gameView.configureSettings(soundOn, vibOn, trailOn)
+        realSnakeView.configureSettings(soundOn, vibOn)
+        syncAllUi()
+    }
+
+    private fun syncAllUi() {
+        val maxLv = highestUnlockedLevel()
+        val maxRealLv = highestUnlockedRealSnakeLevel()
+        playerIdText.text = "ID: $playerId"
+        unlockInfoText.text = "Unlock: Lv $maxLv/15 | Real: R$maxRealLv/10"
+        coinTopText.text = "COIN $coins"
+        soundTopText.text = if (soundOn) "SOUND" else "MUTE"
+
+        gameView.configureSettings(soundOn, vibOn, trailOn)
+        gameView.applyTheme(currentLevel, selectedFood, selectedBody, selectedFull, selectedHead)
+        realSnakeView.configureSettings(soundOn, vibOn)
+
+        if (activeMode == ActiveMode.REAL_SNAKE_10) {
+            val sp = GameData.safeRealSnake(currentRealSnakeLevel)
+            val best = getRealSnakeBest(sp.id)
+            curLvBadgeText.text = "R${sp.id} ${sp.name}"
+            scoreLvTopText.text = "SC ${realSnakeView.getCurrentScore()} | R${sp.id}"
+            speedTopText.text = "BEST $best"
+        } else {
+            curLvBadgeText.text = "Lv $currentLevel"
+            scoreLvTopText.text = "SC ${gameView.getCurrentScore()} | Lv $currentLevel"
+            speedTopText.text = "SPD ${gameView.getSpeedMs()}ms"
+        }
+    }
+
+    private fun showSimpleDialog(title: String, message: String) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (panelContainer.visibility == View.VISIBLE) {
+            closePanel(returnToDrawer = true)
+            return
+        }
+        if (drawerLayout.isDrawerOpen(GravityCompat.START) || drawerLayout.isDrawerOpen(GravityCompat.END)) {
+            drawerLayout.closeDrawers()
+            return
+        }
+        showExitConfirmDialog()
     }
 
     override fun onResume() {
         super.onResume()
-        adManager?.onResume()
-        if (!isPaused && !isGameOver) {
-            gameView.resumeGame()
-        }
+        adManager.onResume()
     }
 
     override fun onPause() {
         super.onPause()
-        adManager?.onPause()
-        gameView.stopLoopForMenu()
+        adManager.onPause()
+        pauseCurrentGame()
     }
 
     override fun onDestroy() {
-        adManager?.onDestroy()
-        gameView.destroyView()
         super.onDestroy()
+        wheelAnimator?.cancel()
+        loadingTimer?.let { uiHandler.removeCallbacks(it) }
+        gameView.stopLoop()
+        realSnakeView.stopLoop()
+        adManager.onDestroy()
     }
 
-    private fun pillBg(fillHex: String, strokeHex: String, radiusDp: Float): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(radiusDp).toFloat()
-            setColor(Color.parseColor(fillHex))
-            setStroke(dp(1.5f), Color.parseColor(strokeHex))
+    private fun makeControlButton(label: String, isOk: Boolean, onClick: () -> Unit): Button {
+        return Button(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(56))
+            text = label
+            textSize = if (isOk) 12f else 20f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (isOk) Color.BLACK else Color.CYAN)
+            setPadding(0, 0, 0, 0)
+            background = makeBoxDrawable(
+                if (isOk) "#00ffff" else "#15151f",
+                if (isOk) "#00ffff" else "#6600ffff",
+                14f,
+                2
+            )
+            setOnClickListener { onClick() }
+            if (!isOk) {
+                dpadButtons.add(this)
+            }
         }
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
+    private fun makeSmallActionBtn(label: String, onClick: () -> Unit): Button {
+        return Button(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(26))
+            text = label
+            textSize = 8.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.CYAN)
+            setPadding(dp(9), 0, dp(9), 0)
+            background = makeBoxDrawable("#15151f", "#6600ffff", 8f, 1)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeDrawerBtn(label: String, bgHex: String, textHex: String, onClick: () -> Unit): Button {
+        return Button(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                bottomMargin = dp(7)
+            }
+            text = label
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(textHex))
+            background = makeBoxDrawable(bgHex, "#4400ffff", 9f, 1)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeToggleRow(label: String, enabled: Boolean, onClick: () -> Unit): LinearLayout {
+        return LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(7)
+            }
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = makeBoxDrawable("#111111", "#222222", 10f, 1)
+
+            addView(TextView(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = label
+                setTextColor(Color.WHITE)
+                textSize = 10.5f
+            })
+            addView(Button(this@MainActivity).apply {
+                text = if (enabled) "ON" else "OFF"
+                setTextColor(if (enabled) Color.BLACK else Color.WHITE)
+                textSize = 9.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(12), dp(5), dp(12), dp(5))
+                background = makeBoxDrawable(
+                    if (enabled) "#ffeb3b" else "#444444",
+                    if (enabled) "#ffeb3b" else "#444444",
+                    18f,
+                    0
+                )
+                setOnClickListener { onClick() }
+            })
+        }
+    }
+
+    private fun makeShopRow(
+        title: String,
+        colorHex: String,
+        unlocked: Boolean,
+        equipped: Boolean,
+        price: Int,
+        onClick: () -> Unit
+    ): LinearLayout {
+        return LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            }
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#15151f"), Color.parseColor("#1a1a2e"))
+            ).apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.parseColor(if (equipped) "#00ff88" else "#222222"))
+            }
+
+            val dot = View(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(11), dp(11)).apply {
+                    rightMargin = dp(8)
+                }
+                background = makeBoxDrawable(colorHex, "#ffffff", 6f, 1)
+            }
+            addView(dot)
+
+            addView(TextView(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = title
+                setTextColor(Color.WHITE)
+                textSize = 9.5f
+            })
+
+            val btnLabel = when {
+                equipped -> "EQUIPPED"
+                unlocked -> "USE"
+                else -> "$price COIN"
+            }
+            val btnBg = when {
+                equipped -> "#00ff88"
+                unlocked -> "#ffeb3b"
+                else -> "#00ffff"
+            }
+
+            addView(Button(this@MainActivity).apply {
+                text = btnLabel
+                setTextColor(Color.BLACK)
+                textSize = 9.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(11), dp(5), dp(11), dp(5))
+                background = makeBoxDrawable(btnBg, btnBg, 18f, 0)
+                setOnClickListener { onClick() }
+            })
+        }
+    }
+
+    private fun makeInfoCard(
+        title: String,
+        lines: List<String>,
+        borderHex: String,
+        titleHex: String
+    ): LinearLayout {
+        return LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = makeBoxDrawable("#111111", borderHex, 12f, 2)
+
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                setTextColor(Color.parseColor(titleHex))
+                textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, 0, 0, dp(3))
+            })
+            lines.forEach { line ->
+                addView(TextView(this@MainActivity).apply {
+                    text = line
+                    setTextColor(Color.parseColor("#cccccc"))
+                    textSize = 9.5f
+                    setPadding(0, dp(2), 0, dp(2))
+                })
+            }
+        }
+    }
+
+    private fun makeBoxDrawable(fillHex: String, strokeHex: String, radiusDp: Float, strokeDp: Int): GradientDrawable {
+        return GradientDrawable().apply {
+            try {
+                setColor(Color.parseColor(fillHex))
+            } catch (_: Exception) {
+                setColor(Color.BLACK)
+            }
+            cornerRadius = dp(radiusDp.toInt()).toFloat()
+            if (strokeDp > 0) {
+                try {
+                    setStroke(dp(strokeDp), Color.parseColor(strokeHex))
+                } catch (_: Exception) {
+                    setStroke(dp(strokeDp), Color.CYAN)
+                }
+            }
+        }
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
+    }
 }
