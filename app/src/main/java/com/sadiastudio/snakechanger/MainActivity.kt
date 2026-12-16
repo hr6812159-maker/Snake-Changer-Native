@@ -45,9 +45,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var realSnakeModeView: RealSnakeModeView
     private lateinit var canvasFrame: FrameLayout
 
-    private lateinit var playerIdText: TextView
-    private lateinit var unlockInfoText: TextView
-    private lateinit var curLvBadgeText: TextView
     private lateinit var coinTopText: TextView
     private lateinit var scoreLvTopText: TextView
     private lateinit var speedTopText: TextView
@@ -300,68 +297,7 @@ class MainActivity : AppCompatActivity() {
         topSpaceAndNav.addView(topNavRow)
         mainColumn.addView(topSpaceAndNav)
 
-        val playerBox = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(5)
-            }
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(3), dp(8), dp(3))
-            background = makeBoxDrawable("#111111", "#00ffff", 8f, 1)
-            setOnClickListener { openProfilePanel() }
-        }
 
-        val avatarView = object : View(this) {
-            private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-            private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-            override fun onDraw(canvas: Canvas) {
-                super.onDraw(canvas)
-                p.color = Color.parseColor("#0a0a1a")
-                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
-                p.color = Color.CYAN
-                canvas.drawCircle(width * 0.5f, height * 0.5f, width * 0.36f, p)
-                tp.color = Color.BLACK
-                tp.typeface = Typeface.DEFAULT_BOLD
-                tp.textSize = width * 0.32f
-                canvas.drawText("SGS", width * 0.5f, height * 0.62f, tp)
-            }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-                rightMargin = dp(6)
-            }
-            background = makeBoxDrawable("#0a0a1a", "#ffffff", 5f, 1)
-        }
-        playerBox.addView(avatarView)
-
-        val idColumn = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            orientation = LinearLayout.VERTICAL
-        }
-        playerIdText = TextView(this).apply {
-            setTextColor(Color.CYAN)
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        unlockInfoText = TextView(this).apply {
-            setTextColor(Color.parseColor("#aaaaaa"))
-            textSize = 8f
-        }
-        idColumn.addView(playerIdText)
-        idColumn.addView(unlockInfoText)
-        playerBox.addView(idColumn)
-
-        curLvBadgeText = TextView(this).apply {
-            setTextColor(Color.BLACK)
-            textSize = 8.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(7), dp(2), dp(7), dp(2))
-            background = makeBoxDrawable("#00ffff", "#00ffff", 9f, 0)
-        }
-        playerBox.addView(curLvBadgeText)
-        mainColumn.addView(playerBox)
 
         val gameWrap = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -461,8 +397,10 @@ class MainActivity : AppCompatActivity() {
             onHudChanged = { sc, eaten, goal, spNo, spName, spd ->
                 runOnUiThread {
                     if (playMode == PlayMode.REAL_30) {
+                        val savedBest = realSnakeModeView.getSavedBestForSpecies(currentRealSpeciesIdx)
+                        val shownProgress = maxOf(eaten, savedBest)
                         val spdText = String.format(Locale.US, "%.1f", spd)
-                        scoreLvTopText.text = "R$spNo $spName ($eaten/$goal)"
+                        scoreLvTopText.text = "R$spNo $spName ($shownProgress/$goal)"
                         speedTopText.text = "SPD $spdText | S:$sc"
                     }
                 }
@@ -566,10 +504,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildLeftDrawer(): LinearLayout {
         return LinearLayout(this).apply {
-            layoutParams = DrawerLayout.LayoutParams(dp(180), DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.START)
+            layoutParams = DrawerLayout.LayoutParams(dp(185), ViewGroup.LayoutParams.WRAP_CONTENT, GravityCompat.START).apply { topMargin = dp(116) }
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(112), dp(12), dp(20))
-            setBackgroundColor(Color.parseColor("#0c0c16"))
+            setPadding(dp(10), dp(10), dp(10), dp(12))
+            background = makeBoxDrawable("#101522", "#00ffff", 12f, 2)
 
             val headerRow = LinearLayout(this@MainActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -622,10 +560,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildRightDrawer(): LinearLayout {
         return LinearLayout(this).apply {
-            layoutParams = DrawerLayout.LayoutParams(dp(180), DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.END)
+            layoutParams = DrawerLayout.LayoutParams(dp(185), ViewGroup.LayoutParams.WRAP_CONTENT, GravityCompat.END).apply { topMargin = dp(116) }
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(112), dp(12), dp(20))
-            setBackgroundColor(Color.parseColor("#0c0c16"))
+            setPadding(dp(10), dp(10), dp(10), dp(12))
+            background = makeBoxDrawable("#101522", "#00ffff", 12f, 2)
 
             val headerRow = LinearLayout(this@MainActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1071,14 +1009,17 @@ class MainActivity : AppCompatActivity() {
     private fun openSettingsPanel(source: DrawerSource = DrawerSource.NONE) {
         pauseActiveMode()
         showPanel(title = "SETTINGS & GAME INFO - ${GameData.GAME_NAME}", source = source) { body ->
+            val classicMaxLv = highestUnlockedLevel()
             val realUnlockedCount = highestUnlockedRealSpeciesCount()
             val curRealNo = currentRealSpeciesIdx + 1
+            val curRealSp = realSnakeSpeciesList[currentRealSpeciesIdx.coerceIn(0, realSnakeSpeciesList.lastIndex)]
+            val curRealBest = realSnakeModeView.getSavedBestForSpecies(currentRealSpeciesIdx)
             body.addView(makeInfoCard(
-                title = "${GameData.GAME_NAME.uppercase()} - ${GameData.BRAND}",
+                title = "PLAYER ID: $playerId (${GameData.GAME_NAME.uppercase()})",
                 lines = listOf(
-                    "ID: $playerId",
-                    "Classic: Lv $currentLevel / 15 | Real World: Lv $curRealNo / 30 (Unlocked $realUnlockedCount/30)",
-                    "Coin: $coins | Best: $highScore"
+                    "Classic Mode (15 Lv): Current Lv $currentLevel/15 | Unlocked $classicMaxLv/15 | Best $highScore",
+                    "Real Snake Mode (30 Lv): Lv $curRealNo ${curRealSp.name} ($curRealBest/${curRealSp.goal}) | Unlocked $realUnlockedCount/30",
+                    "Coin: $coins"
                 ),
                 borderHex = "#00ffff",
                 titleHex = "#00ffff"
@@ -1581,24 +1522,32 @@ class MainActivity : AppCompatActivity() {
         }
         panelContainer.removeAllViews()
         panelContainer.visibility = View.VISIBLE
-        panelContainer.setBackgroundColor(Color.argb(215, 5, 8, 16))
+        panelContainer.setBackgroundColor(Color.TRANSPARENT)
+        panelContainer.setOnClickListener { closePanel(returnToDrawer = false) }
 
         val sheet = LinearLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+            ).apply {
+                setMargins(dp(12), dp(116), dp(12), dp(24))
+            }
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(116), dp(10), dp(18))
-            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(dp(10), dp(10), dp(10), dp(12))
+            background = makeBoxDrawable("#101522", "#00ffff", 14f, 2)
+            isClickable = true
+            isFocusable = true
         }
 
         val header = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(Color.BLACK)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = makeBoxDrawable("#0b0f19", "#00ffff", 10f, 1)
         }
         header.addView(TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -1608,20 +1557,20 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
         })
         header.addView(Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
             text = "X"
             setTextColor(Color.BLACK)
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, 0)
-            background = makeBoxDrawable("#00ffff", "#ffffff", 17f, 2)
+            background = makeBoxDrawable("#00ffff", "#ffffff", 16f, 2)
             setOnClickListener { closePanel(returnToDrawer = true) }
         })
         sheet.addView(header)
 
         val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            setPadding(dp(12), dp(8), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(380))
+            setPadding(dp(2), dp(2), dp(2), dp(4))
         }
         val contentCol = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1661,9 +1610,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncAllUi() {
-        val maxLv = highestUnlockedLevel()
-        playerIdText.text = "ID: $playerId"
-        unlockInfoText.text = "Unlock: Lv $maxLv/15 | Left: ${15 - maxLv}"
         coinTopText.text = "COIN $coins"
         soundTopText.text = if (soundOn) "SOUND" else "MUTE"
 
@@ -1673,13 +1619,12 @@ class MainActivity : AppCompatActivity() {
 
         if (playMode == PlayMode.REAL_30) {
             val sp = realSnakeModeView.getCurrentSpecies()
+            val savedBest = realSnakeModeView.getSavedBestForCurrentSpecies()
             val spdStr = String.format(Locale.US, "%.1f", realSnakeModeView.getActiveSpeed())
-            curLvBadgeText.text = "R${sp.id}"
-            scoreLvTopText.text = "R${sp.id} ${sp.name} (0/${sp.goal})"
+            scoreLvTopText.text = "R${sp.id} ${sp.name} ($savedBest/${sp.goal})"
             speedTopText.text = "SPD $spdStr | S:0"
             canvasFrame.background = makeBoxDrawable(formatHex(sp.bg1), formatHex(sp.c1), 12f, 2)
         } else {
-            curLvBadgeText.text = "Lv $currentLevel"
             scoreLvTopText.text = "SC ${gameView.getCurrentScore()} | Lv $currentLevel"
             speedTopText.text = "SPD ${gameView.getSpeedMs()}ms"
             canvasFrame.background = makeBoxDrawable("#000000", "#00ffff", 12f, 2)
