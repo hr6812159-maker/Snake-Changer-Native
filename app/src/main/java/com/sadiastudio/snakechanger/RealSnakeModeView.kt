@@ -3,9 +3,11 @@ package com.sadiastudio.snakechanger
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
+import android.graphics.Shader
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -19,6 +21,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.AttributeSet
 import android.view.View
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.max
@@ -65,10 +68,10 @@ class RealSnakeModeView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
 
-    var onHudChanged: ((score: Int, eaten: Int, goal: Int, speciesNo: Int, speciesName: String) -> Unit)? = null
+    var onHudChanged: ((score: Int, eaten: Int, goal: Int, speciesNo: Int, speciesName: String, currentSpeed: Float) -> Unit)? = null
     var onCoinsEarned: ((amount: Int, isSpecial: Boolean) -> Unit)? = null
     var onGameOver: ((finalScore: Int, speciesNo: Int) -> Unit)? = null
-    var onLevelCompleted: ((speciesNo: Int, speciesName: String, hasNext: Boolean) -> Unit)? = null
+    var onLevelCompleted: ((speciesNo: Int, speciesName: String, unlockedNextIndex: Int?) -> Unit)? = null
 
     private val loopRunnable = object : Runnable {
         override fun run() {
@@ -92,6 +95,11 @@ class RealSnakeModeView @JvmOverloads constructor(
     fun getCurrentSpeciesIndex(): Int = speciesIndex
 
     fun getCurrentScore(): Int = score
+
+    fun getActiveSpeed(): Float {
+        val sp = getCurrentSpecies()
+        return sp.speed + (eatenCount * 0.03f)
+    }
 
     fun configureSettings(sound: Boolean, vib: Boolean, trailEnabled: Boolean) {
         soundOn = sound
@@ -252,6 +260,7 @@ class RealSnakeModeView @JvmOverloads constructor(
         val sp = getCurrentSpecies()
         val w = width.toFloat()
         val h = height.toFloat()
+        val activeSpd = getActiveSpeed()
 
         val turnLerp = 0.22f
         dirX += (targetDirX - dirX) * turnLerp
@@ -261,9 +270,9 @@ class RealSnakeModeView @JvmOverloads constructor(
         dirY /= norm
 
         val head = path.first()
-        val nextX = head.x + dirX * sp.speed
-        val nextY = head.y + dirY * sp.speed
-        wavePhase += 0.22f + sp.speed * 0.03f
+        val nextX = head.x + dirX * activeSpd
+        val nextY = head.y + dirY * activeSpd
+        wavePhase += 0.22f + activeSpd * 0.03f
 
         if (trailOn) {
             trailPoints.add(0, PointF(nextX, nextY))
@@ -333,8 +342,8 @@ class RealSnakeModeView @JvmOverloads constructor(
             stopLoop()
             playSpeciesTone(980, 220, ToneGenerator.TONE_PROP_ACK)
             vibrate(60)
-            val hasNext = speciesIndex < realSnakeSpeciesList.lastIndex
-            onLevelCompleted?.invoke(sp.id, sp.name, hasNext)
+            val nextIdx = if (speciesIndex < realSnakeSpeciesList.lastIndex) speciesIndex + 1 else null
+            onLevelCompleted?.invoke(sp.id, sp.name, nextIdx)
         } else if (foodPos.x <= 0f || foodPos.x >= w || foodPos.y <= 0f || foodPos.y >= h) {
             placeNormalFood(w, h)
         }
@@ -342,7 +351,7 @@ class RealSnakeModeView @JvmOverloads constructor(
 
     private fun notifyHud() {
         val sp = getCurrentSpecies()
-        onHudChanged?.invoke(score, eatenCount, sp.goal, sp.id, sp.name)
+        onHudChanged?.invoke(score, eatenCount, sp.goal, sp.id, sp.name, getActiveSpeed())
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -350,7 +359,14 @@ class RealSnakeModeView @JvmOverloads constructor(
         if (width <= 0 || height <= 0) return
 
         val sp = getCurrentSpecies()
-        canvas.drawColor(Color.parseColor("#060b14"))
+        paint.reset()
+        paint.style = Paint.Style.FILL
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, height.toFloat(),
+            sp.bg1, sp.bg2, Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.shader = null
 
         paint.reset()
         paint.isAntiAlias = true
@@ -423,32 +439,33 @@ class RealSnakeModeView @JvmOverloads constructor(
             dirY = dirY
         )
 
+        val spdFormatted = String.format(Locale.US, "%.1f", getActiveSpeed())
         if (levelCompleted) {
             drawStatusBox(
                 canvas = canvas,
-                title = "${sp.name} GOAL COMPLETE!",
-                subtitle = "PRESS OK FOR NEXT SNAKE",
+                title = "${sp.name} GOAL ${sp.goal}/${sp.goal} DONE!",
+                subtitle = if (speciesIndex < realSnakeSpeciesList.lastIndex) "NEXT LEVEL UNLOCKED | PRESS OK" else "ALL 30 SNAKES DONE!",
                 accent = Color.parseColor("#00ff88")
             )
         } else if (isGameOver) {
             drawStatusBox(
                 canvas = canvas,
-                title = "GAME OVER - ${sp.name}",
-                subtitle = "EATEN: $eatenCount/${sp.goal} | PRESS OK TO RETRY",
+                title = "GAME OVER - ${sp.name} (SPD $spdFormatted)",
+                subtitle = "GOAL $eatenCount/${sp.goal} | PRESS OK TO RETRY",
                 accent = Color.parseColor("#ff5555")
             )
         } else if (waiting) {
             drawStatusBox(
                 canvas = canvas,
-                title = "LV${sp.id}: ${sp.name} (GOAL ${sp.goal})",
-                subtitle = "PRESS OK OR PLAY TO SLITHER",
+                title = "LV${sp.id}: ${sp.name} | SPD $spdFormatted",
+                subtitle = "GOAL ${sp.goal} | PRESS OK TO START",
                 accent = sp.c2
             )
         } else if (paused) {
             drawStatusBox(
                 canvas = canvas,
-                title = "PAUSED - ${sp.name}",
-                subtitle = "PRESS OK TO RESUME",
+                title = "PAUSED - ${sp.name} (SPD $spdFormatted)",
+                subtitle = "GOAL $eatenCount/${sp.goal} | PRESS OK",
                 accent = Color.CYAN
             )
         }
@@ -459,8 +476,8 @@ class RealSnakeModeView @JvmOverloads constructor(
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
         paint.color = Color.argb(195, 5, 10, 20)
-        val boxW = width * 0.86f
-        val boxH = min(height * 0.56f, 112f)
+        val boxW = width * 0.88f
+        val boxH = min(height * 0.54f, 114f)
         val left = (width - boxW) * 0.5f
         val top = (height - boxH) * 0.5f
         canvas.drawRoundRect(RectF(left, top, left + boxW, top + boxH), 14f, 14f, paint)
@@ -472,11 +489,11 @@ class RealSnakeModeView @JvmOverloads constructor(
 
         textPaint.color = accent
         textPaint.isFakeBoldText = true
-        textPaint.textSize = max(12f, min(width, height) * 0.08f)
+        textPaint.textSize = max(11.5f, min(width, height) * 0.075f)
         canvas.drawText(title, width * 0.5f, top + boxH * 0.42f, textPaint)
 
         textPaint.color = Color.parseColor("#ffeb3b")
-        textPaint.textSize = max(10f, min(width, height) * 0.06f)
+        textPaint.textSize = max(9.5f, min(width, height) * 0.058f)
         canvas.drawText(subtitle, width * 0.5f, top + boxH * 0.72f, textPaint)
     }
 
@@ -487,7 +504,7 @@ class RealSnakeModeView @JvmOverloads constructor(
                 val sampleRate = 22050
                 val numSamples = ((sampleRate * durationMs) / 1000.0).toInt().coerceAtLeast(220)
                 val pcm = ShortArray(numSamples)
-                val pitchFactor = 1.0 + (speciesIndex * 0.06)
+                val pitchFactor = 1.0 + (speciesIndex * 0.04)
                 val freq = (baseFreq * pitchFactor).coerceIn(160.0, 2200.0)
                 val useSquare = speciesIndex % 2 == 1
 
