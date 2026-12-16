@@ -48,9 +48,9 @@ data class RealSnakeSpecies(
     val goal: Int,
     val speed: Float,
     val thick: Float,
-    val head: String,       // "oval", "viper", "cobra"
-    val pattern: String,    // "blotch", "zigzag", "diamond", "band", "gradient", "coral", "stripe"
-    val tail: String,       // "taper", "rattle"
+    val head: String,
+    val pattern: String,
+    val tail: String,
     val c1: String,
     val c2: String,
     val spot: String,
