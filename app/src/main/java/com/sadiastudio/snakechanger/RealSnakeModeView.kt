@@ -125,7 +125,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             isGameOver = false
             levelCompleted = false
             isRunning = true
-            playSpeciesTone(440, 85, ToneGenerator.TONE_PROP_BEEP)
+            playSpeciesEventSound("start")
             handler.postDelayed(loopRunnable, 16L)
         }
         notifyHud()
@@ -147,12 +147,7 @@ class RealSnakeModeView @JvmOverloads constructor(
     fun togglePauseMatch() {
         when {
             levelCompleted -> {
-                val nextIdx = speciesIndex + 1
-                if (nextIdx < realSnakeSpeciesList.size) {
-                    selectSpecies(nextIdx, autoBegin = true)
-                } else {
-                    startNewMatch(autoBegin = true)
-                }
+                startNewMatch(autoBegin = true)
             }
             isGameOver -> startNewMatch(autoBegin = true)
             waiting || paused -> resumeMatch()
@@ -174,7 +169,7 @@ class RealSnakeModeView @JvmOverloads constructor(
         paused = false
         isRunning = true
         handler.removeCallbacks(loopRunnable)
-        playSpeciesTone(660, 70, ToneGenerator.TONE_PROP_BEEP)
+        playSpeciesEventSound("resume")
         notifyHud()
         handler.postDelayed(loopRunnable, 16L)
         invalidate()
@@ -232,7 +227,7 @@ class RealSnakeModeView @JvmOverloads constructor(
     }
 
     private fun placeNormalFood(w: Float, h: Float) {
-        val pad = max(26f, getCurrentSpecies().thick * 2.2f)
+        val pad = max(28f, getCurrentSpecies().thick * 2.3f)
         val minX = pad
         val maxX = max(minX + 20f, w - pad)
         val minY = pad
@@ -244,7 +239,7 @@ class RealSnakeModeView @JvmOverloads constructor(
     }
 
     private fun placeSpecialFood(w: Float, h: Float) {
-        val pad = max(30f, getCurrentSpecies().thick * 2.4f)
+        val pad = max(32f, getCurrentSpecies().thick * 2.5f)
         val minX = pad
         val maxX = max(minX + 20f, w - pad)
         val minY = pad
@@ -287,7 +282,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             paused = true
             waiting = true
             stopLoop()
-            playSpeciesTone(180, 320, ToneGenerator.TONE_SUP_ERROR)
+            playSpeciesEventSound("over")
             vibrate(85)
             onGameOver?.invoke(score, sp.id)
             return
@@ -299,16 +294,16 @@ class RealSnakeModeView @JvmOverloads constructor(
             path.removeAt(path.lastIndex)
         }
 
-        val hitRadius = max(16f, sp.thick * 1.25f)
+        val hitRadius = max(19f, sp.thick * 1.4f)
 
         specialFoodPos?.let { spFood ->
-            if (hypot(nextX - spFood.x, nextY - spFood.y) <= hitRadius + 4f) {
+            if (hypot(nextX - spFood.x, nextY - spFood.y) <= hitRadius + 6f) {
                 score += 1
                 eatenCount += 1
                 snakeLen += 2
                 normalFoodCount = 0
                 specialFoodPos = null
-                playSpeciesTone(1180, 160, ToneGenerator.TONE_PROP_ACK)
+                playSpeciesEventSound("special")
                 vibrate(45)
                 onCoinsEarned?.invoke(GameData.SPECIAL_COIN_EARN, true)
                 checkGoalOrContinue(w, h, sp)
@@ -326,7 +321,7 @@ class RealSnakeModeView @JvmOverloads constructor(
                 placeSpecialFood(w, h)
             }
             placeNormalFood(w, h)
-            playSpeciesTone(780, 90, ToneGenerator.TONE_PROP_BEEP2)
+            playSpeciesEventSound("eat")
             vibrate(20)
             onCoinsEarned?.invoke(GameData.FOOD_EARN, false)
             checkGoalOrContinue(w, h, sp)
@@ -340,7 +335,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             levelCompleted = true
             paused = true
             stopLoop()
-            playSpeciesTone(980, 220, ToneGenerator.TONE_PROP_ACK)
+            playSpeciesEventSound("done")
             vibrate(60)
             val nextIdx = if (speciesIndex < realSnakeSpeciesList.lastIndex) speciesIndex + 1 else null
             onLevelCompleted?.invoke(sp.id, sp.name, nextIdx)
@@ -403,29 +398,36 @@ class RealSnakeModeView @JvmOverloads constructor(
             }
         }
 
+        // Larger normal food coin
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
         paint.color = sp.eye
-        canvas.drawCircle(foodPos.x, foodPos.y, 7.5f, paint)
+        canvas.drawCircle(foodPos.x, foodPos.y, 10.5f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.8f
         paint.color = Color.WHITE
-        canvas.drawCircle(foodPos.x - 2f, foodPos.y - 2f, 2.2f, paint)
+        canvas.drawCircle(foodPos.x, foodPos.y, 10.5f, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.WHITE
+        canvas.drawCircle(foodPos.x - 3f, foodPos.y - 3f, 2.8f, paint)
 
+        // Larger special power coin
         specialFoodPos?.let { spt ->
             paint.reset()
             paint.isAntiAlias = true
             paint.style = Paint.Style.FILL
             paint.color = Color.parseColor("#ffcc00")
-            canvas.drawCircle(spt.x, spt.y, 10f, paint)
+            canvas.drawCircle(spt.x, spt.y, 14f, paint)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2f
+            paint.strokeWidth = 2.4f
             paint.color = Color.WHITE
-            canvas.drawCircle(spt.x, spt.y, 11.5f, paint)
+            canvas.drawCircle(spt.x, spt.y, 15.8f, paint)
 
             textPaint.color = Color.BLACK
-            textPaint.textSize = 8.5f
+            textPaint.textSize = 9.5f
             textPaint.isFakeBoldText = true
-            canvas.drawText("SGS", spt.x, spt.y + 3f, textPaint)
+            canvas.drawText("SGS", spt.x, spt.y + 3.2f, textPaint)
         }
 
         drawRealSnake(
@@ -444,7 +446,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             drawStatusBox(
                 canvas = canvas,
                 title = "${sp.name} GOAL ${sp.goal}/${sp.goal} DONE!",
-                subtitle = if (speciesIndex < realSnakeSpeciesList.lastIndex) "NEXT LEVEL UNLOCKED | PRESS OK" else "ALL 30 SNAKES DONE!",
+                subtitle = if (speciesIndex < realSnakeSpeciesList.lastIndex) "GOAL DONE! UNLOCK NEXT WITH COINS" else "ALL 30 SNAKES DONE!",
                 accent = Color.parseColor("#00ff88")
             )
         } else if (isGameOver) {
@@ -497,26 +499,92 @@ class RealSnakeModeView @JvmOverloads constructor(
         canvas.drawText(subtitle, width * 0.5f, top + boxH * 0.72f, textPaint)
     }
 
-    private fun playSpeciesTone(baseFreq: Int, durationMs: Int, fallbackTone: Int) {
+    private fun playSpeciesEventSound(event: String) {
         if (!soundOn) return
+        val sp = getCurrentSpecies()
+        val idx = speciesIndex
         Thread {
             try {
                 val sampleRate = 22050
-                val numSamples = ((sampleRate * durationMs) / 1000.0).toInt().coerceAtLeast(220)
-                val pcm = ShortArray(numSamples)
-                val pitchFactor = 1.0 + (speciesIndex * 0.04)
-                val freq = (baseFreq * pitchFactor).coerceIn(160.0, 2200.0)
-                val useSquare = speciesIndex % 2 == 1
+                // Distinct pitch & timbre per species (1..30) and per event
+                val speciesSemitone = (idx % 12) * 1.15 + (idx / 12) * 3.5
+                val pitchMul = Math.pow(2.0, speciesSemitone / 12.0)
 
-                for (i in 0 until numSamples) {
-                    val t = i.toDouble() / sampleRate.toDouble()
-                    val phase = 2.0 * PI * freq * t
-                    val wave = if (useSquare) {
-                        if (sin(phase) >= 0.0) 0.55 else -0.55
-                    } else {
-                        sin(phase) * 0.75
+                val notes: List<Pair<Double, Int>> = when (event) {
+                    "eat" -> listOf(
+                        (420.0 * pitchMul).coerceIn(190.0, 2200.0) to 75,
+                        (630.0 * pitchMul).coerceIn(240.0, 2600.0) to 65
+                    )
+                    "special" -> listOf(
+                        (520.0 * pitchMul).coerceIn(220.0, 2100.0) to 70,
+                        (780.0 * pitchMul).coerceIn(280.0, 2500.0) to 70,
+                        (1040.0 * pitchMul).coerceIn(340.0, 2900.0) to 110
+                    )
+                    "done" -> listOf(
+                        (440.0 * pitchMul).coerceIn(200.0, 2000.0) to 85,
+                        (554.0 * pitchMul).coerceIn(240.0, 2300.0) to 85,
+                        (659.0 * pitchMul).coerceIn(280.0, 2600.0) to 95,
+                        (880.0 * pitchMul).coerceIn(350.0, 3000.0) to 140
+                    )
+                    "over" -> listOf(
+                        (310.0 * pitchMul).coerceIn(150.0, 1400.0) to 130,
+                        (195.0 * pitchMul).coerceIn(110.0, 950.0) to 210
+                    )
+                    "resume" -> listOf(
+                        (360.0 * pitchMul).coerceIn(180.0, 1800.0) to 60,
+                        (540.0 * pitchMul).coerceIn(240.0, 2300.0) to 70
+                    )
+                    else -> listOf(
+                        (330.0 * pitchMul).coerceIn(170.0, 1700.0) to 70,
+                        (495.0 * pitchMul).coerceIn(220.0, 2200.0) to 80
+                    )
+                }
+
+                val totalMs = notes.sumOf { it.second }
+                val totalSamples = ((sampleRate * totalMs) / 1000.0).toInt().coerceAtLeast(440)
+                val pcm = ShortArray(totalSamples)
+                var cursor = 0
+
+                val waveformStyle = when {
+                    sp.rattle -> "rattle"
+                    sp.headType == "viper" -> "saw"
+                    sp.headType == "cobra" -> "FM"
+                    idx % 3 == 0 -> "triangle"
+                    idx % 3 == 1 -> "square"
+                    else -> "sine"
+                }
+
+                for ((noteFreq, durMs) in notes) {
+                    val segSamples = ((sampleRate * durMs) / 1000.0).toInt().coerceAtLeast(110)
+                    for (i in 0 until segSamples) {
+                        if (cursor + i >= pcm.size) break
+                        val t = i.toDouble() / sampleRate.toDouble()
+                        val env = sin(PI * (i.toDouble() / segSamples.toDouble())).coerceIn(0.0, 1.0)
+                        val phase = 2.0 * PI * noteFreq * t
+                        val rawWave = when (waveformStyle) {
+                            "rattle" -> {
+                                val buzzMod = if (sin(2.0 * PI * 38.0 * t) >= 0.0) 1.0 else 0.25
+                                (if (sin(phase) >= 0.0) 0.7 else -0.7) * buzzMod
+                            }
+                            "saw" -> {
+                                val frac = (phase / (2.0 * PI)) % 1.0
+                                2.0 * frac - 1.0
+                            }
+                            "FM" -> {
+                                val mod = sin(2.0 * PI * (noteFreq * 2.0) * t) * 2.2
+                                sin(phase + mod)
+                            }
+                            "triangle" -> {
+                                val frac = (phase / (2.0 * PI)) % 1.0
+                                1.0 - 4.0 * kotlin.math.abs(frac - 0.5)
+                            }
+                            "square" -> if (sin(phase) >= 0.0) 0.65 else -0.65
+                            else -> sin(phase)
+                        }
+                        val sampleVal = rawWave * env * 0.42
+                        pcm[cursor + i] = (sampleVal * Short.MAX_VALUE).toInt().toShort()
                     }
-                    pcm[i] = (wave * Short.MAX_VALUE * 0.4).toInt().toShort()
+                    cursor += segSamples
                 }
 
                 val track = AudioTrack.Builder()
@@ -539,14 +607,15 @@ class RealSnakeModeView @JvmOverloads constructor(
 
                 track.write(pcm, 0, pcm.size)
                 track.play()
-                Thread.sleep(durationMs.toLong() + 35L)
+                Thread.sleep(totalMs.toLong() + 40L)
                 track.stop()
                 track.release()
             } catch (_: Exception) {
                 try {
                     val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 75)
-                    tg.startTone(fallbackTone, durationMs)
-                    handler.postDelayed({ tg.release() }, durationMs.toLong() + 45L)
+                    val toneType = if (event == "over") ToneGenerator.TONE_SUP_ERROR else ToneGenerator.TONE_PROP_BEEP
+                    tg.startTone(toneType, 120)
+                    handler.postDelayed({ tg.release() }, 160L)
                 } catch (_: Exception) {
                 }
             }
