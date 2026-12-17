@@ -552,7 +552,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.argb(245, 0, 0, 0))
+            setBackgroundColor(Color.argb(180, 4, 7, 15))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -1148,7 +1148,7 @@ class MainActivity : AppCompatActivity() {
         }
         panelContainer.removeAllViews()
         panelContainer.visibility = View.VISIBLE
-        panelContainer.setBackgroundColor(Color.TRANSPARENT)
+        panelContainer.setBackgroundColor(Color.argb(180, 4, 7, 15))
 
         val sheet = LinearLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -1160,19 +1160,30 @@ class MainActivity : AppCompatActivity() {
             }
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(10), dp(10), dp(12))
-            background = makeBoxDrawable("#101522", "#00ffff", 14f, 2)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#0c1220"), Color.parseColor("#121b30"))
+            ).apply {
+                cornerRadius = dp(16).toFloat()
+            }
             isClickable = true
             isFocusable = true
         }
 
         val header = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
-            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = makeBoxDrawable("#0b0f19", "#00ffff", 10f, 1)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#152038"), Color.parseColor("#0f1729"))
+            ).apply {
+                cornerRadius = dp(12).toFloat()
+            }
         }
         header.addView(TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -1182,13 +1193,16 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
         })
         header.addView(Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
             text = "X"
-            setTextColor(Color.BLACK)
-            textSize = 12f
+            setTextColor(Color.WHITE)
+            textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, 0)
-            background = makeBoxDrawable("#00ffff", "#ffffff", 16f, 2)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2a1522"))
+                cornerRadius = dp(15).toFloat()
+            }
             setOnClickListener { closePanel(returnToDrawer = true) }
         })
         sheet.addView(header)
@@ -1210,6 +1224,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun closePanel(returnToDrawer: Boolean = true) {
         spinWheelController?.release()
+        settingsController.release()
         panelContainer.visibility = View.GONE
         panelContainer.removeAllViews()
         gameView.invalidate()
