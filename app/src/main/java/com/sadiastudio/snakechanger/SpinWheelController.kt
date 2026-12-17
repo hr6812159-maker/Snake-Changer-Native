@@ -1,4 +1,4 @@
-package com.sadiastudio.snakechanger.spinwheel
+package com.sadiastudio.snakechanger
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
@@ -10,6 +10,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -17,9 +20,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.sin
 import kotlin.random.Random
 
 class SpinWheelController(
@@ -33,57 +40,101 @@ class SpinWheelController(
     private var wheelAnimator: ValueAnimator? = null
     private var countdownRunnable: Runnable? = null
     private var preSpinRunnable: Runnable? = null
+    private var adFallbackRunnable: Runnable? = null
+    private var sparkRunnable: Runnable? = null
+    private var resultTextRef: TextView? = null
+    private var spinStarted = false
+    private var isBusy = false
 
     private val maxSpinsPerHour = 3
     private val oneHourMs = 60L * 60L * 1000L
-    private val wheelRewardChoices = listOf(500, 700, 1000)
 
-    private var isBusy = false
+    private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
 
-    private fun dp(value: Int): Int {
-        return (value * context.resources.displayMetrics.density).toInt()
-    }
-
-    private fun formatRemainingDuration(remainingMs: Long): String {
-        val totalSec = (remainingMs.coerceAtLeast(0L)) / 1000L
-        val mins = totalSec / 60L
-        val secs = totalSec % 60L
-        return String.format(Locale.US, "%02d:%02d", mins, secs)
+    private fun formatRemaining(remMs: Long): String {
+        val s = remMs.coerceAtLeast(0) / 1000
+        return String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
     }
 
     fun stopTimersAndAnimations() {
         wheelAnimator?.cancel()
         wheelAnimator = null
-
         countdownRunnable?.let { uiHandler.removeCallbacks(it) }
         countdownRunnable = null
-
         preSpinRunnable?.let { uiHandler.removeCallbacks(it) }
         preSpinRunnable = null
-
+        adFallbackRunnable?.let { uiHandler.removeCallbacks(it) }
+        adFallbackRunnable = null
+        sparkRunnable?.let { uiHandler.removeCallbacks(it) }
+        sparkRunnable = null
+        resultTextRef?.textSize = 12.5f
+        spinStarted = false
         isBusy = false
     }
 
-    fun release() {
-        stopTimersAndAnimations()
+    fun release() = stopTimersAndAnimations()
+
+    private fun playRattleSound() {
+        Thread {
+            var track: AudioTrack? = null
+            try {
+                val rate = 44100
+                val dur = 0.85
+                val total = (rate * dur).toInt()
+                val buf = ShortArray(total)
+                val rnd = java.util.Random()
+                val pulseRateHz = 36.0
+                val pulsePeriod = 1.0 / pulseRateHz
+
+                for (i in 0 until total) {
+                    val t = i.toDouble() / rate
+                    val phaseInPulse = (t % pulsePeriod) / pulsePeriod
+                    val grainEnv = exp(-14.0 * phaseInPulse)
+                    val overallFade = exp(-2.2 * t)
+                    val metallicTone = sin(2.0 * Math.PI * (3400.0 + 700.0 * sin(2.0 * Math.PI * 55.0 * t)) * t)
+                    val dryNoise = (rnd.nextDouble() * 2.0 - 1.0)
+                    val sample = (dryNoise * 0.72 + metallicTone * 0.28) * grainEnv * overallFade
+                    buf[i] = (sample * 24000.0).coerceIn(-32767.0, 32767.0).toInt().toShort()
+                }
+
+                track = AudioTrack(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                    AudioFormat.Builder()
+                        .setSampleRate(rate)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build(),
+                    buf.size * 2,
+                    AudioTrack.MODE_STATIC,
+                    0
+                )
+                track.write(buf, 0, buf.size)
+                track.play()
+                Thread.sleep((dur * 1000).toLong() + 80L)
+            } catch (_: Throwable) {
+            } finally {
+                try {
+                    track?.stop()
+                    track?.release()
+                } catch (_: Throwable) {
+                }
+            }
+        }.start()
     }
 
     fun buildView(): View {
         stopTimersAndAnimations()
-
         val wrap = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(12), dp(10), dp(12), dp(12))
         }
-
-        // আকর্ষণীয় নতুন লাইন
-        val promoLineText = TextView(context).apply {
-            text = "⚡ Watch Ad & Spin to Win Lucky Coins! (500 / 700 / 1000) ⚡"
+        val promo = TextView(context).apply {
+            text = "Watch Ad & Spin to Win Lucky Coins! (500 / 700 / 1000)"
             setTextColor(Color.parseColor("#ffeb3b"))
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
@@ -97,15 +148,11 @@ class SpinWheelController(
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(8)
-            }
+            ).apply { bottomMargin = dp(8) }
         }
-        wrap.addView(promoLineText)
+        wrap.addView(promo)
 
-        // ১ ঘণ্টার কাউন্টডাউন টাইমার
         val timerText = TextView(context).apply {
-            text = ""
             setTextColor(Color.parseColor("#ff5555"))
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
@@ -114,23 +161,53 @@ class SpinWheelController(
         }
         wrap.addView(timerText)
 
-        // অবশিষ্ট স্পিনের তথ্য
-        val limitInfoText = TextView(context).apply {
-            text = ""
+        val limitInfo = TextView(context).apply {
             setTextColor(Color.CYAN)
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, dp(8))
         }
-        wrap.addView(limitInfoText)
+        wrap.addView(limitInfo)
 
-        // স্পিন হুইল ক্যানভাস
+        val pointer = TextView(context).apply {
+            text = "▼"
+            setTextColor(Color.parseColor("#ff2d55"))
+            textSize = 22f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(-6) }
+        }
+        wrap.addView(pointer)
+
+        data class Particle(
+            var x: Float,
+            var y: Float,
+            var vx: Float,
+            var vy: Float,
+            var life: Int,
+            var color: Int,
+            var size: Float
+        )
+        val particles = mutableListOf<Particle>()
+
         val wheelView = object : View(context) {
             var angleDeg = 0f
             private val slicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+            private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 4f
+                color = Color.WHITE
+            }
             private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.DEFAULT_BOLD
+            }
+            private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = dp(6).toFloat()
+                color = Color.parseColor("#FFD700")
             }
             private val colors = listOf(
                 Color.CYAN,
@@ -142,43 +219,110 @@ class SpinWheelController(
             )
             private val labels = listOf("500", "700", "1000", "500", "700", "1000")
 
-            override fun onDraw(canvas: Canvas) {
-                super.onDraw(canvas)
+            override fun onDraw(c: Canvas) {
+                super.onDraw(c)
                 val cx = width * 0.5f
                 val cy = height * 0.5f
-                val radius = minOf(width, height) * 0.45f
-
-                canvas.save()
-                canvas.rotate(angleDeg, cx, cy)
+                val r = minOf(width, height) * 0.46f
+                c.save()
+                c.rotate(angleDeg, cx, cy)
                 for (i in 0 until 6) {
                     slicePaint.color = colors[i]
-                    canvas.drawArc(
-                        cx - radius, cy - radius, cx + radius, cy + radius,
-                        i * 60f, 60f, true, slicePaint
-                    )
-                    val midRad = Math.toRadians((i * 60 + 30).toDouble())
-                    val lx = cx + (Math.cos(midRad) * radius * 0.62f).toFloat()
-                    val ly = cy + (Math.sin(midRad) * radius * 0.62f).toFloat()
+                    c.drawArc(cx - r, cy - r, cx + r, cy + r, i * 60f, 60f, true, slicePaint)
+                    c.drawArc(cx - r, cy - r, cx + r, cy + r, i * 60f, 60f, true, strokePaint)
+                    val rad = Math.toRadians((i * 60 + 30).toDouble())
                     labelPaint.color = Color.BLACK
-                    labelPaint.textSize = 24f
-                    canvas.drawText(labels[i], lx, ly + 8f, labelPaint)
+                    labelPaint.textSize = dp(16).toFloat()
+                    c.drawText(
+                        labels[i],
+                        cx + (cos(rad) * r * 0.62f).toFloat(),
+                        cy + (sin(rad) * r * 0.62f).toFloat() + dp(5),
+                        labelPaint
+                    )
                 }
-                canvas.restore()
-
-                slicePaint.color = Color.BLACK
-                canvas.drawCircle(cx, cy, radius * 0.22f, slicePaint)
+                c.restore()
+                c.drawCircle(cx, cy, r + dp(4), ringPaint)
+                slicePaint.color = Color.parseColor("#120a24")
+                c.drawCircle(cx, cy, r * 0.24f, slicePaint)
+                c.drawCircle(cx, cy, r * 0.24f, strokePaint)
                 labelPaint.color = Color.CYAN
-                labelPaint.textSize = 22f
-                canvas.drawText("SGS", cx, cy + 7f, labelPaint)
-            }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(dp(180), dp(180)).apply {
-                bottomMargin = dp(10)
+                labelPaint.textSize = dp(15).toFloat()
+                c.drawText("SGS", cx, cy + dp(5), labelPaint)
             }
         }
-        wrap.addView(wheelView)
 
-        // ১-২-৩ কাউন্টডাউন ও ফলাফলের লেখা
+        val sparkView = object : View(context) {
+            private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(c: Canvas) {
+                super.onDraw(c)
+                for (pt in particles) {
+                    p.color = pt.color
+                    p.alpha = (pt.life * 255 / 60).coerceIn(0, 255)
+                    c.drawCircle(pt.x, pt.y, pt.size, p)
+                }
+            }
+        }
+
+        val wheelBox = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(210), dp(210)).apply { bottomMargin = dp(10) }
+            addView(wheelView, FrameLayout.LayoutParams(dp(210), dp(210)))
+            addView(sparkView, FrameLayout.LayoutParams(dp(210), dp(210)))
+        }
+        wrap.addView(wheelBox)
+
+        fun startSparkBurst() {
+            particles.clear()
+            val cols = listOf(
+                Color.YELLOW,
+                Color.CYAN,
+                Color.MAGENTA,
+                Color.parseColor("#00ff88"),
+                Color.parseColor("#ff9900"),
+                Color.WHITE
+            )
+            val cx = dp(105).toFloat()
+            val cy = dp(105).toFloat()
+            for (i in 0 until 50) {
+                val ang = Random.nextDouble(0.0, Math.PI * 2)
+                val sp = Random.nextFloat() * 6f + 2f
+                particles.add(
+                    Particle(
+                        cx,
+                        cy,
+                        (cos(ang) * sp).toFloat(),
+                        (sin(ang) * sp).toFloat() - 3f,
+                        60,
+                        cols.random(),
+                        dp(3).toFloat()
+                    )
+                )
+            }
+            sparkRunnable?.let { uiHandler.removeCallbacks(it) }
+            val tick = object : Runnable {
+                override fun run() {
+                    if (particles.isEmpty()) {
+                        sparkView.invalidate()
+                        return
+                    }
+                    val it = particles.iterator()
+                    while (it.hasNext()) {
+                        val pt = it.next()
+                        pt.x += pt.vx
+                        pt.y += pt.vy
+                        pt.vy += 0.25f
+                        pt.vx *= 0.98f
+                        pt.life--
+                        if (pt.life <= 0) it.remove()
+                    }
+                    sparkView.invalidate()
+                    sparkRunnable = this
+                    uiHandler.postDelayed(this, 16L)
+                }
+            }
+            sparkRunnable = tick
+            uiHandler.post(tick)
+        }
+
         val resultText = TextView(context).apply {
             text = "Current Coins: ${getCurrentCoins()}"
             setTextColor(Color.parseColor("#00ff88"))
@@ -187,6 +331,7 @@ class SpinWheelController(
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(10))
         }
+        resultTextRef = resultText
         wrap.addView(resultText)
 
         val spinBtn = Button(context).apply {
@@ -201,38 +346,27 @@ class SpinWheelController(
             ).apply { cornerRadius = dp(24).toFloat() }
         }
 
-        fun refreshSpinLimitUi(showExpiredNoticeOnClick: Boolean = false) {
+        fun refreshUi(notice: Boolean = false) {
             val now = System.currentTimeMillis()
-            var spinsUsed = prefs.getInt("spin_ad_count", 0)
-            var cooldownEnd = prefs.getLong("spin_cooldown_end_ms", 0L)
-
-            if (cooldownEnd > 0L && now >= cooldownEnd) {
-                spinsUsed = 0
-                cooldownEnd = 0L
-                prefs.edit()
-                    .putInt("spin_ad_count", 0)
-                    .putLong("spin_cooldown_end_ms", 0L)
-                    .apply()
+            var used = prefs.getInt("spin_ad_count", 0)
+            val end = prefs.getLong("spin_cooldown_end_ms", 0L)
+            if (end > 0 && now >= end) {
+                used = 0
+                prefs.edit().putInt("spin_ad_count", 0).putLong("spin_cooldown_end_ms", 0L).apply()
             }
-
-            val isLocked = spinsUsed >= maxSpinsPerHour && cooldownEnd > now
-            if (isLocked) {
-                val rem = cooldownEnd - now
+            if (used >= maxSpinsPerHour && end > now) {
                 timerText.visibility = View.VISIBLE
-                timerText.text = "Next Spin In: ${formatRemainingDuration(rem)}"
-                limitInfoText.text = "Ad Limit Reached: $maxSpinsPerHour/$maxSpinsPerHour Used"
+                timerText.text = "Next Spin In: ${formatRemaining(end - now)}"
+                limitInfo.text = "Ad Limit Reached: $maxSpinsPerHour/$maxSpinsPerHour Used"
                 spinBtn.isEnabled = false
                 spinBtn.alpha = 0.55f
-                if (showExpiredNoticeOnClick) {
+                if (notice) {
                     resultText.setTextColor(Color.parseColor("#ff5555"))
                     resultText.text = "Spin limit reached! Try again after 1 hour."
                 }
             } else {
-                countdownRunnable?.let { uiHandler.removeCallbacks(it) }
-                countdownRunnable = null
                 timerText.visibility = View.GONE
-                val left = (maxSpinsPerHour - spinsUsed).coerceAtLeast(0)
-                limitInfoText.text = "Spins Left: $left/$maxSpinsPerHour (1 Hour Limit)"
+                limitInfo.text = "Spins Left: ${(maxSpinsPerHour - used).coerceAtLeast(0)}/$maxSpinsPerHour (1 Hour Limit)"
                 if (!isBusy) {
                     spinBtn.isEnabled = true
                     spinBtn.alpha = 1f
@@ -240,27 +374,24 @@ class SpinWheelController(
             }
         }
 
-        fun startCountdownLoop() {
+        fun startCountdown() {
             countdownRunnable?.let { uiHandler.removeCallbacks(it) }
             val tick = object : Runnable {
                 override fun run() {
+                    val end = prefs.getLong("spin_cooldown_end_ms", 0L)
                     val now = System.currentTimeMillis()
-                    val cooldownEnd = prefs.getLong("spin_cooldown_end_ms", 0L)
-                    if (cooldownEnd > now) {
+                    if (end > now) {
                         timerText.visibility = View.VISIBLE
-                        timerText.text = "Next Spin In: ${formatRemainingDuration(cooldownEnd - now)}"
+                        timerText.text = "Next Spin In: ${formatRemaining(end - now)}"
                         spinBtn.isEnabled = false
                         spinBtn.alpha = 0.55f
                         uiHandler.postDelayed(this, 1000L)
                     } else {
-                        prefs.edit()
-                            .putInt("spin_ad_count", 0)
-                            .putLong("spin_cooldown_end_ms", 0L)
-                            .apply()
+                        prefs.edit().putInt("spin_ad_count", 0).putLong("spin_cooldown_end_ms", 0L).apply()
                         timerText.visibility = View.GONE
                         resultText.setTextColor(Color.parseColor("#00ff88"))
                         resultText.text = "Current Coins: ${getCurrentCoins()}"
-                        refreshSpinLimitUi(showExpiredNoticeOnClick = false)
+                        refreshUi()
                     }
                 }
             }
@@ -268,99 +399,103 @@ class SpinWheelController(
             uiHandler.post(tick)
         }
 
-        fun actuallySpinWheel() {
+        fun actuallySpin() {
             resultText.setTextColor(Color.parseColor("#00ff88"))
             resultText.text = "Spinning..."
-            val reward = wheelRewardChoices[Random.nextInt(wheelRewardChoices.size)]
-            val startAngle = wheelView.angleDeg % 360f
-            val targetAngle = startAngle + 1440f + Random.nextInt(360).toFloat()
-
+            resultText.textSize = 12.5f
+            val newCount = prefs.getInt("spin_ad_count", 0) + 1
+            prefs.edit().putInt("spin_ad_count", newCount).apply()
+            val idx = Random.nextInt(6)
+            val reward = listOf(500, 700, 1000, 500, 700, 1000)[idx]
+            val desired = ((270f - (idx * 60f + 30f)) % 360f + 360f) % 360f
+            var delta = desired - (wheelView.angleDeg % 360f)
+            if (delta < 0) delta += 360f
+            val target = wheelView.angleDeg + 1440f + delta
             wheelAnimator?.cancel()
-            wheelAnimator = ValueAnimator.ofFloat(startAngle, targetAngle).apply {
+            wheelAnimator = ValueAnimator.ofFloat(wheelView.angleDeg, target).apply {
                 duration = 2200L
                 interpolator = DecelerateInterpolator()
-                addUpdateListener { anim ->
-                    wheelView.angleDeg = anim.animatedValue as Float
+                addUpdateListener {
+                    wheelView.angleDeg = it.animatedValue as Float
                     wheelView.invalidate()
                 }
                 addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
+                    override fun onAnimationEnd(a: Animator) {
                         onAddCoins(reward)
                         isBusy = false
-
-                        val currentUsed = prefs.getInt("spin_ad_count", 0) + 1
-                        if (currentUsed >= maxSpinsPerHour) {
-                            val endTime = System.currentTimeMillis() + oneHourMs
-                            prefs.edit()
-                                .putInt("spin_ad_count", maxSpinsPerHour)
-                                .putLong("spin_cooldown_end_ms", endTime)
-                                .apply()
+                        spinStarted = false
+                        startSparkBurst()
+                        playRattleSound()
+                        if (newCount >= maxSpinsPerHour) {
+                            prefs.edit().putLong("spin_cooldown_end_ms", System.currentTimeMillis() + oneHourMs).apply()
                             resultText.setTextColor(Color.parseColor("#ffeb3b"))
                             resultText.text = "Won +$reward Coins! 3 spins used - 1 hour timer started."
-                            refreshSpinLimitUi(showExpiredNoticeOnClick = false)
-                            startCountdownLoop()
+                            refreshUi()
+                            startCountdown()
                         } else {
-                            prefs.edit().putInt("spin_ad_count", currentUsed).apply()
                             resultText.text = "Won +$reward Coins! Total: ${getCurrentCoins()}"
-                            refreshSpinLimitUi(showExpiredNoticeOnClick = false)
+                            refreshUi()
                         }
+                    }
+
+                    override fun onAnimationCancel(a: Animator) {
+                        isBusy = false
+                        spinStarted = false
+                        refreshUi()
                     }
                 })
                 start()
             }
         }
 
-        // বাটন চাপার সাথে সাথেই 1 -> 2 -> 3 কাউন্ট, তারপর হুইল ঘোরা
-        fun startOneTwoThreeThenSpin() {
+        fun start123() {
+            if (spinStarted) return
+            spinStarted = true
+            adFallbackRunnable?.let { uiHandler.removeCallbacks(it) }
+            adFallbackRunnable = null
             preSpinRunnable?.let { uiHandler.removeCallbacks(it) }
             val counts = listOf("1...", "2...", "3...")
-            var idx = 0
-
+            var i = 0
             resultText.setTextColor(Color.CYAN)
             resultText.textSize = 16f
-
-            val stepRunner = object : Runnable {
+            val runn = object : Runnable {
                 override fun run() {
-                    if (idx < counts.size) {
-                        resultText.text = counts[idx]
-                        idx++
+                    if (i < counts.size) {
+                        resultText.text = counts[i]
+                        i++
                         preSpinRunnable = this
                         uiHandler.postDelayed(this, 550L)
                     } else {
                         preSpinRunnable = null
                         resultText.textSize = 12.5f
-                        actuallySpinWheel()
+                        actuallySpin()
                     }
                 }
             }
-            stepRunner.run()
+            runn.run()
         }
 
         spinBtn.setOnClickListener {
             val now = System.currentTimeMillis()
-            val spinsUsed = prefs.getInt("spin_ad_count", 0)
-            val cooldownEnd = prefs.getLong("spin_cooldown_end_ms", 0L)
-
-            if (spinsUsed >= maxSpinsPerHour && cooldownEnd > now) {
-                refreshSpinLimitUi(showExpiredNoticeOnClick = true)
-                startCountdownLoop()
+            val used = prefs.getInt("spin_ad_count", 0)
+            val end = prefs.getLong("spin_cooldown_end_ms", 0L)
+            if (used >= maxSpinsPerHour && end > now) {
+                refreshUi(true)
+                startCountdown()
                 return@setOnClickListener
             }
-
             isBusy = true
             spinBtn.isEnabled = false
             spinBtn.alpha = 0.6f
-
-            onShowAdThenRun {
-                startOneTwoThreeThenSpin()
-            }
+            adFallbackRunnable?.let { uiHandler.removeCallbacks(it) }
+            val fb = Runnable { start123() }
+            adFallbackRunnable = fb
+            uiHandler.postDelayed(fb, 3000L)
+            onShowAdThenRun { start123() }
         }
 
-        refreshSpinLimitUi(showExpiredNoticeOnClick = false)
-        if (prefs.getLong("spin_cooldown_end_ms", 0L) > System.currentTimeMillis()) {
-            startCountdownLoop()
-        }
-
+        refreshUi()
+        if (prefs.getLong("spin_cooldown_end_ms", 0L) > System.currentTimeMillis()) startCountdown()
         wrap.addView(spinBtn)
         return wrap
     }
