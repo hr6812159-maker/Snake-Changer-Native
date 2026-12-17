@@ -11,7 +11,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -30,23 +29,23 @@ class MenuController(
 
     private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
 
-    private fun flatSurface(
-        topHex: String,
-        botHex: String,
-        radiusDp: Float = 14f
-    ): GradientDrawable {
-        return GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor(topHex), Color.parseColor(botHex))
-        ).apply {
-            cornerRadius = dp(radiusDp.toInt()).toFloat()
+    private fun flatSurface(colorHex: String, radiusDp: Float = 0f): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(Color.parseColor(colorHex))
+            if (radiusDp > 0f) cornerRadius = dp(radiusDp.toInt()).toFloat()
         }
     }
 
-    private fun softPill(fillHex: String, radiusDp: Float = 18f): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(Color.parseColor(fillHex))
-            cornerRadius = dp(radiusDp.toInt()).toFloat()
+    private fun sectionDivider(): View {
+        return View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(6)
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            }
+            setBackgroundColor(Color.parseColor("#0b0f18"))
         }
     }
 
@@ -56,10 +55,49 @@ class MenuController(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(1)
             ).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(2)
+                leftMargin = dp(16)
+                rightMargin = dp(16)
             }
-            setBackgroundColor(Color.parseColor("#232d42"))
+            setBackgroundColor(Color.parseColor("#1f293d"))
+        }
+    }
+
+    private fun sectionLabel(title: String): TextView {
+        return TextView(context).apply {
+            text = title
+            setTextColor(Color.parseColor("#7b8aa6"))
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(16), dp(10), dp(16), dp(4))
+        }
+    }
+
+    private inner class ToggleSwitchView(
+        ctx: Context,
+        private var checked: Boolean,
+        private val activeHex: String = "#00c853"
+    ) : View(ctx) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        fun setChecked(value: Boolean) {
+            checked = value
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val r = h * 0.5f
+
+            paint.style = Paint.Style.FILL
+            paint.color = Color.parseColor(if (checked) activeHex else "#3b4459")
+            canvas.drawRoundRect(0f, 0f, w, h, r, r, paint)
+
+            val knobR = h * 0.39f
+            val knobX = if (checked) w - r else r
+            paint.color = Color.WHITE
+            canvas.drawCircle(knobX, r, knobR, paint)
         }
     }
 
@@ -93,7 +131,7 @@ class MenuController(
             canvas.restore()
 
             textPaint.color = Color.parseColor("#ffd700")
-            textPaint.textSize = dp(9).toFloat()
+            textPaint.textSize = dp(8).toFloat()
             canvas.drawText("SGS", cx, cy + dp(3).toFloat(), textPaint)
         }
     }
@@ -123,139 +161,110 @@ class MenuController(
         onClose: () -> Unit
     ): View {
         val logoBadge = SgsLogoBadgeView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
-                rightMargin = dp(8)
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                rightMargin = dp(10)
             }
         }
         startLogoSpin(logoBadge)
 
         return LinearLayout(context).apply {
-            layoutParams = ViewGroup.LayoutParams(dp(234), ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = ViewGroup.LayoutParams(dp(256), ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(14))
-            background = flatSurface("#0b101d", "#121a2e", 18f)
+            background = flatSurface("#121826", 16f)
+            setPadding(0, dp(8), 0, dp(10))
 
-            val topBanner = LinearLayout(context).apply {
+            val header = LinearLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(8) }
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                background = flatSurface("#142036", "#10192b", 12f)
-            }
-
-            val titleRow = LinearLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(6) }
+                )
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(10), dp(16), dp(10))
             }
 
-            titleRow.addView(logoBadge)
+            header.addView(TextView(context).apply {
+                text = "←"
+                setTextColor(Color.WHITE)
+                textSize = 18f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(4), dp(2), dp(12), dp(2))
+                setOnClickListener { onClose() }
+            })
+
+            header.addView(logoBadge)
 
             val brandCol = LinearLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 orientation = LinearLayout.VERTICAL
             }
             brandCol.addView(TextView(context).apply {
-                text = "GAME MENU"
-                setTextColor(Color.CYAN)
-                textSize = 12.5f
+                text = "Game Menu"
+                setTextColor(Color.WHITE)
+                textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
             })
             brandCol.addView(TextView(context).apply {
-                text = "ARCADE & WILD MODES"
-                setTextColor(Color.parseColor("#8fa4c4"))
-                textSize = 8f
-                typeface = Typeface.DEFAULT_BOLD
+                text = "$coins coins  •  $activeModeLabel"
+                setTextColor(Color.parseColor("#ffd700"))
+                textSize = 9.5f
             })
-            titleRow.addView(brandCol)
+            header.addView(brandCol)
+            addView(header)
 
-            titleRow.addView(Button(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
-                text = "X"
-                setTextColor(Color.WHITE)
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, 0)
-                background = softPill("#261724", 14f)
-                setOnClickListener { onClose() }
-            })
-            topBanner.addView(titleRow)
+            addView(sectionDivider())
+            addView(sectionLabel("Play modes"))
 
-            topBanner.addView(TextView(context).apply {
-                text = "COINS: $coins  •  $activeModeLabel"
-                setTextColor(Color.parseColor("#ffeb3b"))
-                textSize = 9.2f
-                typeface = Typeface.DEFAULT_BOLD
-            })
-            addView(topBanner)
-
-            addView(makeMenuItemRow(
-                badge = "30 LV",
-                title = "REAL SNAKE WORLD",
-                subtitle = "Species & survival goals",
-                accentHex = "#00ff88",
+            addView(buildNavRow(
+                title = "Real Snake World",
+                trailingValue = "30 levels",
                 onClick = {
                     onClose()
                     onOpenRealSnakes()
                 }
             ))
             addView(hairlineDivider())
-
-            addView(makeMenuItemRow(
-                badge = "15 LV",
-                title = "CLASSIC SNAKE",
-                subtitle = "Arcade levels & speed",
-                accentHex = "#00ffff",
+            addView(buildNavRow(
+                title = "Classic Snake",
+                trailingValue = "15 levels",
                 onClick = {
                     onClose()
                     onOpenClassicLevels()
                 }
             ))
-            addView(hairlineDivider())
 
-            addView(makeMenuItemRow(
-                badge = "SKIN",
-                title = "SHOP UNIQUE",
-                subtitle = "Food, body, full & head",
-                accentHex = "#ffeb3b",
+            addView(sectionDivider())
+            addView(sectionLabel("Store & rewards"))
+
+            addView(buildNavRow(
+                title = "Shop Unique",
+                trailingValue = "Skins",
                 onClick = {
                     onClose()
                     onOpenShop()
                 }
             ))
             addView(hairlineDivider())
-
-            addView(makeMenuItemRow(
-                badge = "WIN",
-                title = "SPIN WHEEL",
-                subtitle = "500 / 700 / 1000 coins",
-                accentHex = "#ff9900",
+            addView(buildNavRow(
+                title = "Spin Wheel",
+                trailingValue = "Bonus",
                 onClick = {
                     onClose()
                     onOpenSpinWheel()
                 }
             ))
 
-            addView(Button(context).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(38)
-                ).apply { topMargin = dp(8) }
-                text = "EXIT GAME"
-                setTextColor(Color.WHITE)
-                textSize = 10.5f
-                typeface = Typeface.DEFAULT_BOLD
-                background = softPill("#36141b", 12f)
-                setOnClickListener {
+            addView(sectionDivider())
+
+            addView(buildNavRow(
+                title = "Exit Game",
+                titleColorHex = "#ff6b6b",
+                trailingValue = "",
+                onClick = {
                     onClose()
                     onExitApp()
                 }
-            })
+            ))
         }
     }
 
@@ -265,45 +274,42 @@ class MenuController(
         onClose: () -> Unit
     ): View {
         return LinearLayout(context).apply {
-            layoutParams = ViewGroup.LayoutParams(dp(218), ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = ViewGroup.LayoutParams(dp(244), ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(14))
-            background = flatSurface("#0b101d", "#121a2e", 18f)
+            background = flatSurface("#121826", 16f)
+            setPadding(0, dp(8), 0, dp(10))
 
-            val headRow = LinearLayout(context).apply {
+            val header = LinearLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(8) }
+                )
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(10), dp(16), dp(10))
             }
-
-            headRow.addView(TextView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                text = "QUICK MENU"
-                setTextColor(Color.parseColor("#00ff88"))
-                textSize = 12.5f
-                typeface = Typeface.DEFAULT_BOLD
-            })
-
-            headRow.addView(Button(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
-                text = "X"
+            header.addView(TextView(context).apply {
+                text = "←"
                 setTextColor(Color.WHITE)
-                textSize = 11f
+                textSize = 18f
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, 0)
-                background = softPill("#261724", 14f)
+                setPadding(dp(4), dp(2), dp(12), dp(2))
                 setOnClickListener { onClose() }
             })
-            addView(headRow)
+            header.addView(TextView(context).apply {
+                text = "Quick Menu"
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            addView(header)
 
-            addView(makeMenuItemRow(
-                badge = "GEAR",
-                title = "SETTINGS",
-                subtitle = "Audio, vibe, trail & info",
-                accentHex = "#00ff88",
+            addView(sectionDivider())
+            addView(sectionLabel("Game controls"))
+
+            addView(buildNavRow(
+                title = "Settings",
+                trailingValue = "",
                 onClick = {
                     onClose()
                     onOpenSettings()
@@ -311,11 +317,10 @@ class MenuController(
             ))
             addView(hairlineDivider())
 
-            addView(makeMenuItemRow(
-                badge = if (soundOn) "ON" else "OFF",
-                title = if (soundOn) "SOUND: ACTIVE" else "SOUND: MUTED",
-                subtitle = "Tap to switch audio",
-                accentHex = if (soundOn) "#00ffff" else "#ff5555",
+            addView(buildToggleRow(
+                title = "Sound Effects",
+                subtitle = if (soundOn) "Audio active" else "Audio muted",
+                checked = soundOn,
                 onClick = {
                     onClose()
                     onToggleSound()
@@ -323,11 +328,9 @@ class MenuController(
             ))
             addView(hairlineDivider())
 
-            addView(makeMenuItemRow(
-                badge = if (isPaused) "PLAY" else "PAUSE",
-                title = if (isPaused) "RESUME MATCH" else "PAUSE MATCH",
-                subtitle = "Same as OK button",
-                accentHex = "#ffeb3b",
+            addView(buildNavRow(
+                title = if (isPaused) "Resume Match" else "Pause Match",
+                trailingValue = if (isPaused) "Play" else "Pause",
                 onClick = {
                     onClose()
                     onTogglePause()
@@ -336,14 +339,12 @@ class MenuController(
         }
     }
 
-    private fun makeMenuItemRow(
-        badge: String,
+    private fun buildNavRow(
         title: String,
-        subtitle: String,
-        accentHex: String,
+        trailingValue: String,
+        titleColorHex: String = "#f1f5f9",
         onClick: () -> Unit
     ): LinearLayout {
-        val accent = Color.parseColor(accentHex)
         return LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -351,25 +352,56 @@ class MenuController(
             )
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            background = flatSurface("#11192b", "#162138", 11f)
+            setPadding(dp(16), dp(13), dp(16), dp(13))
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
 
             addView(TextView(context).apply {
-                text = badge
-                setTextColor(Color.BLACK)
-                textSize = 8.5f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setPadding(dp(6), dp(4), dp(6), dp(4))
-                background = softPill(accentHex, 8f)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { rightMargin = dp(9) }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = title
+                setTextColor(Color.parseColor(titleColorHex))
+                textSize = 12f
             })
+
+            if (trailingValue.isNotEmpty()) {
+                addView(TextView(context).apply {
+                    text = trailingValue
+                    setTextColor(Color.parseColor("#8896b0"))
+                    textSize = 10.5f
+                    setPadding(0, 0, dp(8), 0)
+                })
+            }
+
+            addView(TextView(context).apply {
+                text = "›"
+                setTextColor(Color.parseColor("#6f7f9e"))
+                textSize = 18f
+            })
+        }
+    }
+
+    private fun buildToggleRow(
+        title: String,
+        subtitle: String,
+        checked: Boolean,
+        onClick: () -> Unit
+    ): LinearLayout {
+        val toggle = ToggleSwitchView(context, checked, "#00c853").apply {
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(22))
+        }
+
+        return LinearLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
 
             val textCol = LinearLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -377,23 +409,16 @@ class MenuController(
             }
             textCol.addView(TextView(context).apply {
                 text = title
-                setTextColor(Color.WHITE)
-                textSize = 10.5f
-                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#f1f5f9"))
+                textSize = 12f
             })
             textCol.addView(TextView(context).apply {
                 text = subtitle
-                setTextColor(Color.parseColor("#9fb0cc"))
-                textSize = 8.5f
+                setTextColor(Color.parseColor("#8896b0"))
+                textSize = 9.5f
             })
             addView(textCol)
-
-            addView(TextView(context).apply {
-                text = ">"
-                setTextColor(accent)
-                textSize = 15f
-                typeface = Typeface.DEFAULT_BOLD
-            })
+            addView(toggle)
         }
     }
 }
