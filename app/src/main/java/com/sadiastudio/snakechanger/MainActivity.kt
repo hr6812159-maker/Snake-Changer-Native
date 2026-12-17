@@ -144,16 +144,11 @@ class MainActivity : AppCompatActivity() {
                 openSettingsPanel(lastDrawerSource)
             },
             onRateUsClick = {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GameData.RATE_US_URL)))
-                } catch (_: Exception) {
-                }
-                if (!prefs.getBoolean("rated", false)) {
-                    prefs.edit().putBoolean("rated", true).apply()
-                    updateCoins(coins + GameData.RATE_BONUS_COINS)
-                    returnToSettingsOnBack = true
-                    showSimpleDialog("Rating Recorded", "+${GameData.RATE_BONUS_COINS} Bonus Coins Added!")
-                }
+                returnToSettingsOnBack = true
+                showSimpleDialog(
+                    "Rate ${GameData.GAME_NAME}",
+                    "Rating link will be available after store release"
+                )
             },
             onRequestSecureReset = {
                 returnToSettingsOnBack = true
@@ -578,7 +573,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#121826"))
+            setBackgroundColor(Color.TRANSPARENT)
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -1169,15 +1164,17 @@ class MainActivity : AppCompatActivity() {
         }
         panelContainer.removeAllViews()
         panelContainer.visibility = View.VISIBLE
-        panelContainer.setBackgroundColor(Color.parseColor("#121826"))
+        panelContainer.setBackgroundColor(Color.TRANSPARENT)
 
         val sheet = LinearLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
-            )
+            ).apply {
+                topMargin = dp(116)
+            }
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(10), 0, dp(14))
+            setPadding(0, dp(8), 0, dp(14))
             setBackgroundColor(Color.parseColor("#121826"))
             isClickable = true
             isFocusable = true
