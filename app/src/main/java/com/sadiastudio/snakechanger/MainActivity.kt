@@ -23,6 +23,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import com.sadiastudio.snakechanger.loading.SnakeLoadingController
+import com.sadiastudio.snakechanger.menu.MenuController
+import com.sadiastudio.snakechanger.settings.SettingsController
 import com.sadiastudio.snakechanger.spinwheel.SpinWheelController
 import java.util.Locale
 import kotlin.random.Random
@@ -50,6 +52,8 @@ class MainActivity : AppCompatActivity() {
 
     private var loadingController: SnakeLoadingController? = null
     private var spinWheelController: SpinWheelController? = null
+    private lateinit var menuController: MenuController
+    private lateinit var settingsController: SettingsController
 
     private lateinit var panelContainer: FrameLayout
     private var lastDrawerSource: DrawerSource = DrawerSource.NONE
@@ -75,6 +79,7 @@ class MainActivity : AppCompatActivity() {
 
         loadSavedState()
         adManager = AdManager(this)
+        initControllers()
 
         val root = buildRootLayout()
         setContentView(root)
@@ -87,6 +92,66 @@ class MainActivity : AppCompatActivity() {
             UpdateChecker.checkForUpdate(this)
         } catch (_: Throwable) {
         }
+    }
+
+    private fun initControllers() {
+        menuController = MenuController(
+            context = this,
+            onOpenRealSnakes = { openRealSnakesPanel(DrawerSource.LEFT) },
+            onOpenClassicLevels = { openLevelsPanel(DrawerSource.LEFT) },
+            onOpenShop = { openShopPanel(0, DrawerSource.LEFT) },
+            onOpenSpinWheel = { openSpinWheelPanel(DrawerSource.LEFT) },
+            onOpenSettings = { openSettingsPanel(DrawerSource.RIGHT) },
+            onToggleSound = { toggleSound() },
+            onTogglePause = { togglePauseActiveMode() },
+            onExitApp = { showExitConfirmDialog() }
+        )
+
+        settingsController = SettingsController(
+            context = this,
+            onToggleSound = {
+                toggleSound()
+                openSettingsPanel(lastDrawerSource)
+            },
+            onToggleVibration = {
+                vibOn = !vibOn
+                prefs.edit().putBoolean("vibOn", vibOn).apply()
+                gameView.configureSettings(soundOn, vibOn, trailOn)
+                realSnakeModeView.configureSettings(soundOn, vibOn, trailOn)
+                openSettingsPanel(lastDrawerSource)
+            },
+            onToggleTrail = {
+                trailOn = !trailOn
+                prefs.edit().putBoolean("trailOn", trailOn).apply()
+                gameView.configureSettings(soundOn, vibOn, trailOn)
+                realSnakeModeView.configureSettings(soundOn, vibOn, trailOn)
+                openSettingsPanel(lastDrawerSource)
+            },
+            onRateUsClick = {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GameData.RATE_US_URL)))
+                } catch (_: Exception) {
+                }
+                if (!prefs.getBoolean("rated", false)) {
+                    prefs.edit().putBoolean("rated", true).apply()
+                    updateCoins(coins + GameData.RATE_BONUS_COINS)
+                    showSimpleDialog("Rating Recorded", "+${GameData.RATE_BONUS_COINS} Bonus Coins Added!")
+                }
+            },
+            onRequestSecureReset = {
+                AlertDialog.Builder(this)
+                    .setTitle("Secure Reset")
+                    .setMessage("Reset your high score only? Coins, Levels & Shop items stay safe.")
+                    .setPositiveButton("YES") { _, _ ->
+                        highScore = 0
+                        prefs.edit().putInt("h", 0).apply()
+                        syncAllUi()
+                        openSettingsPanel(lastDrawerSource)
+                    }
+                    .setNegativeButton("NO", null)
+                    .show()
+            }
+        )
     }
 
     private fun loadSavedState() {
@@ -464,6 +529,15 @@ class MainActivity : AppCompatActivity() {
         drawerLayout.addView(buildLeftDrawer())
         drawerLayout.addView(buildRightDrawer())
         drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerOpened(drawerView: View) {
+                val params = drawerView.layoutParams as? DrawerLayout.LayoutParams
+                if (params?.gravity == GravityCompat.START) {
+                    refreshLeftDrawerView()
+                } else if (params?.gravity == GravityCompat.END) {
+                    refreshRightDrawerView()
+                }
+            }
+
             override fun onDrawerClosed(drawerView: View) {
                 val params = drawerView.layoutParams as? DrawerLayout.LayoutParams
                 if (params != null) {
@@ -495,107 +569,59 @@ class MainActivity : AppCompatActivity() {
         return hostFrame
     }
 
-    private fun buildLeftDrawer(): LinearLayout {
-        return LinearLayout(this).apply {
-            layoutParams = DrawerLayout.LayoutParams(dp(185), ViewGroup.LayoutParams.WRAP_CONTENT, GravityCompat.START).apply { topMargin = dp(116) }
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(10), dp(10), dp(12))
-            background = makeBoxDrawable("#101522", "#00ffff", 12f, 2)
-
-            val headerRow = LinearLayout(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(10)
-                }
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            headerRow.addView(TextView(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                text = "LEFT MENU"
-                setTextColor(Color.CYAN)
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-            })
-            headerRow.addView(Button(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
-                text = "X"
-                setTextColor(Color.BLACK)
-                textSize = 10.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, 0)
-                background = makeBoxDrawable("#00ffff", "#ffffff", 14f, 1)
-                setOnClickListener { drawerLayout.closeDrawer(GravityCompat.START) }
-            })
-            addView(headerRow)
-
-            addView(makeDrawerBtn("REAL SNAKE WORLD", "#15151f", "#00ff88") {
-                drawerLayout.closeDrawer(GravityCompat.START)
-                openRealSnakesPanel(DrawerSource.LEFT)
-            })
-            addView(makeDrawerBtn("CLASSIC SNAKE", "#15151f", "#00ffff") {
-                drawerLayout.closeDrawer(GravityCompat.START)
-                openLevelsPanel(DrawerSource.LEFT)
-            })
-            addView(makeDrawerBtn("SHOP UNIQUE", "#15151f", "#00ffff") {
-                drawerLayout.closeDrawer(GravityCompat.START)
-                openShopPanel(0, DrawerSource.LEFT)
-            })
-            addView(makeDrawerBtn("SPIN WHEEL", "#15151f", "#00ff88") {
-                drawerLayout.closeDrawer(GravityCompat.START)
-                openSpinWheelPanel(DrawerSource.LEFT)
-            })
-            addView(makeDrawerBtn("EXIT APP", "#ff4444", "#ffffff") {
-                drawerLayout.closeDrawer(GravityCompat.START)
-                showExitConfirmDialog()
-            })
+    private fun buildLeftDrawer(): FrameLayout {
+        val modeLabel = if (playMode == PlayMode.REAL_30) "REAL 30" else "CLASSIC 15"
+        val drawerContent = menuController.buildLeftMenuDrawer(coins, modeLabel) {
+            drawerLayout.closeDrawer(GravityCompat.START)
+        }
+        return FrameLayout(this).apply {
+            layoutParams = DrawerLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                GravityCompat.START
+            ).apply { topMargin = dp(116) }
+            addView(drawerContent)
         }
     }
 
-    private fun buildRightDrawer(): LinearLayout {
-        return LinearLayout(this).apply {
-            layoutParams = DrawerLayout.LayoutParams(dp(185), ViewGroup.LayoutParams.WRAP_CONTENT, GravityCompat.END).apply { topMargin = dp(116) }
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(10), dp(10), dp(12))
-            background = makeBoxDrawable("#101522", "#00ffff", 12f, 2)
+    private fun buildRightDrawer(): FrameLayout {
+        val drawerContent = menuController.buildRightMenuDrawer(soundOn, isPaused = false) {
+            drawerLayout.closeDrawer(GravityCompat.END)
+        }
+        return FrameLayout(this).apply {
+            layoutParams = DrawerLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                GravityCompat.END
+            ).apply { topMargin = dp(116) }
+            addView(drawerContent)
+        }
+    }
 
-            val headerRow = LinearLayout(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(10)
-                }
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+    private fun refreshLeftDrawerView() {
+        for (i in 0 until drawerLayout.childCount) {
+            val child = drawerLayout.getChildAt(i)
+            val lp = child.layoutParams as? DrawerLayout.LayoutParams
+            if (lp?.gravity == GravityCompat.START && child is FrameLayout) {
+                child.removeAllViews()
+                val modeLabel = if (playMode == PlayMode.REAL_30) "REAL 30" else "CLASSIC 15"
+                child.addView(menuController.buildLeftMenuDrawer(coins, modeLabel) {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                })
             }
-            headerRow.addView(TextView(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                text = "RIGHT MENU"
-                setTextColor(Color.parseColor("#00ff88"))
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-            })
-            headerRow.addView(Button(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
-                text = "X"
-                setTextColor(Color.BLACK)
-                textSize = 10.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, 0)
-                background = makeBoxDrawable("#00ff88", "#ffffff", 14f, 1)
-                setOnClickListener { drawerLayout.closeDrawer(GravityCompat.END) }
-            })
-            addView(headerRow)
+        }
+    }
 
-            addView(makeDrawerBtn("SETTINGS", "#00ff88", "#000000") {
-                drawerLayout.closeDrawer(GravityCompat.END)
-                openSettingsPanel(DrawerSource.RIGHT)
-            })
-            addView(makeDrawerBtn("SOUND ON/OFF", "#15151f", "#00ffff") {
-                drawerLayout.closeDrawer(GravityCompat.END)
-                toggleSound()
-            })
-            addView(makeDrawerBtn("OK PAUSE/PLAY", "#00ffff", "#000000") {
-                drawerLayout.closeDrawer(GravityCompat.END)
-                togglePauseActiveMode()
-            })
+    private fun refreshRightDrawerView() {
+        for (i in 0 until drawerLayout.childCount) {
+            val child = drawerLayout.getChildAt(i)
+            val lp = child.layoutParams as? DrawerLayout.LayoutParams
+            if (lp?.gravity == GravityCompat.END && child is FrameLayout) {
+                child.removeAllViews()
+                child.addView(menuController.buildRightMenuDrawer(soundOn, isPaused = false) {
+                    drawerLayout.closeDrawer(GravityCompat.END)
+                })
+            }
         }
     }
 
@@ -828,136 +854,35 @@ class MainActivity : AppCompatActivity() {
 
     private fun openSettingsPanel(source: DrawerSource = DrawerSource.NONE) {
         pauseActiveMode()
+        val classicMaxLv = highestUnlockedLevel()
+        val realUnlockedCount = highestUnlockedRealSpeciesCount()
+        val curRealNo = currentRealSpeciesIdx + 1
+        val curRealSp = realSnakeSpeciesList[currentRealSpeciesIdx.coerceIn(0, realSnakeSpeciesList.lastIndex)]
+        val curRealBest = realSnakeModeView.getSavedBestForSpecies(currentRealSpeciesIdx)
+
         showPanel(title = "SETTINGS & GAME INFO - ${GameData.GAME_NAME}", source = source) { body ->
-            val classicMaxLv = highestUnlockedLevel()
-            val realUnlockedCount = highestUnlockedRealSpeciesCount()
-            val curRealNo = currentRealSpeciesIdx + 1
-            val curRealSp = realSnakeSpeciesList[currentRealSpeciesIdx.coerceIn(0, realSnakeSpeciesList.lastIndex)]
-            val curRealBest = realSnakeModeView.getSavedBestForSpecies(currentRealSpeciesIdx)
-            body.addView(makeInfoCard(
-                title = "PLAYER ID: $playerId (${GameData.GAME_NAME.uppercase()})",
-                lines = listOf(
-                    "Classic Mode (15 Lv): Current Lv $currentLevel/15 | Unlocked $classicMaxLv/15 | Best $highScore",
-                    "Real Snake Mode (30 Lv): Lv $curRealNo ${curRealSp.name} ($curRealBest/${curRealSp.goal}) | Unlocked $realUnlockedCount/30",
-                    "Coin: $coins"
-                ),
-                borderHex = "#00ffff",
-                titleHex = "#00ffff"
-            ))
-
-            val rateCard = LinearLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
-                }
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                background = makeBoxDrawable("#111111", "#ffeb3b", 12f, 2)
-            }
-            rateCard.addView(TextView(this).apply {
-                text = "Rating 3+"
-                setTextColor(Color.parseColor("#ffeb3b"))
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-            })
-            rateCard.addView(TextView(this).apply {
-                text = "Tap to Rate & Write Message (+${GameData.RATE_BONUS_COINS} Bonus Coins)"
-                setTextColor(Color.parseColor("#aaaaaa"))
-                textSize = 9.5f
-                setPadding(0, dp(3), 0, dp(6))
-            })
-            rateCard.addView(Button(this).apply {
-                text = "RATE US"
-                setTextColor(Color.BLACK)
-                textSize = 10.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(18), dp(5), dp(18), dp(5))
-                background = makeBoxDrawable("#ffeb3b", "#ffeb3b", 20f, 0)
-                setOnClickListener {
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GameData.RATE_US_URL)))
-                    } catch (_: Exception) {
-                    }
-                    if (!prefs.getBoolean("rated", false)) {
-                        prefs.edit().putBoolean("rated", true).apply()
-                        updateCoins(coins + GameData.RATE_BONUS_COINS)
-                        showSimpleDialog("Rating Recorded", "+${GameData.RATE_BONUS_COINS} Bonus Coins Added!")
-                    }
-                }
-            })
-            body.addView(rateCard)
-
-            body.addView(makeToggleRow("Sound Effects", soundOn) {
-                toggleSound()
-                openSettingsPanel(source)
-            })
-            body.addView(makeToggleRow("Vibration", vibOn) {
-                vibOn = !vibOn
-                prefs.edit().putBoolean("vibOn", vibOn).apply()
-                gameView.configureSettings(soundOn, vibOn, trailOn)
-                realSnakeModeView.configureSettings(soundOn, vibOn, trailOn)
-                openSettingsPanel(source)
-            })
-            body.addView(makeToggleRow("Trail Effect", trailOn) {
-                trailOn = !trailOn
-                prefs.edit().putBoolean("trailOn", trailOn).apply()
-                gameView.configureSettings(soundOn, vibOn, trailOn)
-                realSnakeModeView.configureSettings(soundOn, vibOn, trailOn)
-                openSettingsPanel(source)
-            })
-
-            val resetRow = LinearLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(2)
-                    bottomMargin = dp(8)
-                }
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                background = makeBoxDrawable("#111111", "#222222", 10f, 1)
-            }
-            resetRow.addView(TextView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                text = "Secure Data Reset (Clears Score Only)"
-                setTextColor(Color.WHITE)
-                textSize = 10.5f
-            })
-            resetRow.addView(Button(this).apply {
-                text = "SECURE RESET"
-                setTextColor(Color.WHITE)
-                textSize = 9.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(10), dp(5), dp(10), dp(5))
-                background = makeBoxDrawable("#ff4444", "#ff4444", 18f, 0)
-                setOnClickListener {
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Secure Reset")
-                        .setMessage("Reset your high score only? Coins, Levels & Shop items stay safe.")
-                        .setPositiveButton("YES") { _, _ ->
-                            highScore = 0
-                            prefs.edit().putInt("h", 0).apply()
-                            syncAllUi()
-                            openSettingsPanel(source)
-                        }
-                        .setNegativeButton("NO", null)
-                        .show()
-                }
-            })
-            body.addView(resetRow)
-
-            body.addView(makeInfoCard(
-                title = "Game Info & Privacy Policy",
-                lines = listOf(
-                    "• Game: ${GameData.GAME_NAME} (${GameData.BRAND})",
-                    "• Studio: ${GameData.STUDIO} | Developer: ${GameData.DEVELOPER}",
-                    "• Age Rating: Everyone (3+)",
-                    "• Modes: 15 Classic Snake levels + 30 Real Snake World species levels with custom skins, shop items & spin wheel.",
-                    "• Local Storage: Coins, high scores, unlocked levels, shop items, and settings stay saved locally on your device.",
-                    "• Permissions: Network access is used for online features/updates, and vibrate/notifications are used only for gameplay feedback."
-                ),
-                borderHex = "#00ff88",
-                titleHex = "#00ff88"
-            ))
+            body.addView(
+                settingsController.buildSettingsContent(
+                    playerId = playerId,
+                    gameName = GameData.GAME_NAME,
+                    brandName = GameData.BRAND,
+                    studioName = GameData.STUDIO,
+                    developerName = GameData.DEVELOPER,
+                    coins = coins,
+                    highScore = highScore,
+                    currentLevel = currentLevel,
+                    classicUnlocked = classicMaxLv,
+                    realLevelNo = curRealNo,
+                    realSpeciesName = curRealSp.name,
+                    realBest = curRealBest,
+                    realGoal = curRealSp.goal,
+                    realUnlockedCount = realUnlockedCount,
+                    rateBonusCoins = GameData.RATE_BONUS_COINS,
+                    soundOn = soundOn,
+                    vibOn = vibOn,
+                    trailOn = trailOn
+                )
+            )
         }
     }
 
@@ -1217,25 +1142,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openProfilePanel() {
-        pauseActiveMode()
-        showPanel(title = "PLAYER PROFILE & SGS ID", source = DrawerSource.NONE) { body ->
-            val realUnlockedCount = highestUnlockedRealSpeciesCount()
-            val curRealNo = currentRealSpeciesIdx + 1
-            body.addView(makeInfoCard(
-                title = "SGS PLAYER ID: $playerId",
-                lines = listOf(
-                    "Classic Snake: Lv $currentLevel / 15",
-                    "Real Snake World: Lv $curRealNo / 30 (Unlocked $realUnlockedCount/30 | Left ${30 - realUnlockedCount})",
-                    "Coins: $coins | High Score: $highScore",
-                    "Status: Secure ID - Locked & Protected"
-                ),
-                borderHex = "#00ffff",
-                titleHex = "#00ffff"
-            ))
-        }
-    }
-
     private fun showPanel(title: String, source: DrawerSource, populate: (LinearLayout) -> Unit) {
         if (source != DrawerSource.NONE) {
             lastDrawerSource = source
@@ -1388,6 +1294,8 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         loadingController?.release()
         spinWheelController?.release()
+        menuController.release()
+        settingsController.release()
         gameView.stopLoop()
         realSnakeModeView.stopLoop()
         adManager.onDestroy()
@@ -1421,61 +1329,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(9), 0, dp(9), 0)
             background = makeBoxDrawable("#15151f", "#6600ffff", 8f, 1)
             setOnClickListener { onClick() }
-        }
-    }
-
-    private fun makeDrawerBtn(label: String, bgHex: String, textHex: String, onClick: () -> Unit): Button {
-        return Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
-                bottomMargin = dp(7)
-            }
-            text = label
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(textHex))
-            background = makeBoxDrawable(bgHex, "#4400ffff", 9f, 1)
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun makeToggleRow(label: String, enabled: Boolean, onClick: () -> Unit): LinearLayout {
-        val accentHex = when (label) {
-            "Sound Effects" -> "#00ffff"
-            "Vibration" -> "#00ff88"
-            "Trail Effect" -> "#ff9900"
-            else -> "#ffeb3b"
-        }
-        return LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(3)
-                bottomMargin = dp(10)
-            }
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = makeBoxDrawable("#141926", accentHex, 12f, 1)
-
-            addView(TextView(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                text = label
-                setTextColor(Color.parseColor(accentHex))
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-            })
-            addView(Button(this@MainActivity).apply {
-                text = if (enabled) "ON" else "OFF"
-                setTextColor(if (enabled) Color.BLACK else Color.WHITE)
-                textSize = 9.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(14), dp(5), dp(14), dp(5))
-                background = makeBoxDrawable(
-                    if (enabled) accentHex else "#333846",
-                    if (enabled) accentHex else "#555b6e",
-                    18f,
-                    1
-                )
-                setOnClickListener { onClick() }
-            })
         }
     }
 
@@ -1537,38 +1390,6 @@ class MainActivity : AppCompatActivity() {
                 background = makeBoxDrawable(btnBg, btnBg, 18f, 0)
                 setOnClickListener { onClick() }
             })
-        }
-    }
-
-    private fun makeInfoCard(
-        title: String,
-        lines: List<String>,
-        borderHex: String,
-        titleHex: String
-    ): LinearLayout {
-        return LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
-            }
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = makeBoxDrawable("#111111", borderHex, 12f, 2)
-
-            addView(TextView(this@MainActivity).apply {
-                text = title
-                setTextColor(Color.parseColor(titleHex))
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, dp(3))
-            })
-            lines.forEach { line ->
-                addView(TextView(this@MainActivity).apply {
-                    text = line
-                    setTextColor(Color.parseColor("#cccccc"))
-                    textSize = 9.5f
-                    setPadding(0, dp(2), 0, dp(2))
-                })
-            }
         }
     }
 
