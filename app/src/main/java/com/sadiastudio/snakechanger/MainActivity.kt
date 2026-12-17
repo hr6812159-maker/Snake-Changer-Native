@@ -331,7 +331,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setScrimColor(Color.argb(170, 0, 0, 0))
+            setScrimColor(Color.argb(140, 0, 0, 0))
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
         }
@@ -557,8 +557,10 @@ class MainActivity : AppCompatActivity() {
                 val params = drawerView.layoutParams as? DrawerLayout.LayoutParams
                 if (params?.gravity == GravityCompat.START) {
                     refreshLeftDrawerView()
+                    drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_OPEN, GravityCompat.START)
                 } else if (params?.gravity == GravityCompat.END) {
                     refreshRightDrawerView()
+                    drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_OPEN, GravityCompat.END)
                 }
             }
 
@@ -576,11 +578,10 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.argb(185, 4, 7, 15))
+            setBackgroundColor(Color.parseColor("#121826"))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
-            setOnClickListener { closePanel(returnToDrawer = true) }
         }
         hostFrame.addView(panelContainer)
 
@@ -597,6 +598,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildLeftDrawer(): FrameLayout {
         val modeLabel = if (playMode == PlayMode.REAL_30) "REAL 30" else "CLASSIC 15"
         val drawerContent = menuController.buildLeftMenuDrawer(coins, modeLabel) {
+            drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
             drawerLayout.closeDrawer(GravityCompat.START)
         }
         return FrameLayout(this).apply {
@@ -611,6 +613,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildRightDrawer(): FrameLayout {
         val drawerContent = menuController.buildRightMenuDrawer(soundOn, isPaused = false) {
+            drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
             drawerLayout.closeDrawer(GravityCompat.END)
         }
         return FrameLayout(this).apply {
@@ -631,6 +634,7 @@ class MainActivity : AppCompatActivity() {
                 child.removeAllViews()
                 val modeLabel = if (playMode == PlayMode.REAL_30) "REAL 30" else "CLASSIC 15"
                 child.addView(menuController.buildLeftMenuDrawer(coins, modeLabel) {
+                    drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
                     drawerLayout.closeDrawer(GravityCompat.START)
                 })
             }
@@ -644,6 +648,7 @@ class MainActivity : AppCompatActivity() {
             if (lp?.gravity == GravityCompat.END && child is FrameLayout) {
                 child.removeAllViews()
                 child.addView(menuController.buildRightMenuDrawer(soundOn, isPaused = false) {
+                    drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
                     drawerLayout.closeDrawer(GravityCompat.END)
                 })
             }
@@ -674,7 +679,7 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = makeBoxDrawable("#151d2e", "#151d2e", 12f, 0)
+                background = makeBoxDrawable("#151d2e", "#151d2e", 10f, 0)
             }
             val activeSp = realSnakeSpeciesList[currentRealSpeciesIdx.coerceIn(0, realSnakeSpeciesList.lastIndex)]
             modeSwitchCard.addView(TextView(this).apply {
@@ -685,15 +690,15 @@ class MainActivity : AppCompatActivity() {
                     "Mode: Classic Snake (15)"
                 }
                 setTextColor(Color.parseColor("#e2e8f0"))
-                textSize = 10.5f
+                textSize = 11f
                 typeface = Typeface.DEFAULT_BOLD
             })
             modeSwitchCard.addView(Button(this).apply {
                 text = "CLASSIC"
                 setTextColor(Color.BLACK)
-                textSize = 9.5f
+                textSize = 10f
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(12), dp(4), dp(12), dp(4))
+                setPadding(dp(14), dp(5), dp(14), dp(5))
                 background = makeBoxDrawable("#facc15", "#facc15", 16f, 0)
                 setOnClickListener {
                     closePanel(returnToDrawer = false)
@@ -742,12 +747,10 @@ class MainActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(9), dp(10), dp(9))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#161f33"), Color.parseColor("#1c273d"))
-            ).apply {
-                cornerRadius = dp(12).toFloat()
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#161f33"))
+                cornerRadius = dp(10).toFloat()
             }
         }
 
@@ -774,7 +777,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             text = "LV ${sp.id}"
             setTextColor(if (isCurrentPlaying) Color.parseColor("#38bdf8") else Color.WHITE)
-            textSize = 10f
+            textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
         })
 
@@ -803,7 +806,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = sp.name
             setTextColor(Color.WHITE)
-            textSize = 9.5f
+            textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
         })
@@ -812,7 +815,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = "Goal ${sp.goal} • SPD $startSpdStr"
             setTextColor(Color.parseColor("#94a3b8"))
-            textSize = 8f
+            textSize = 8.2f
             setPadding(0, dp(1), 0, dp(4))
         })
 
@@ -825,7 +828,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = statusLine
             setTextColor(if (unlocked) Color.parseColor("#4ade80") else Color.parseColor("#fbbf24"))
-            textSize = 7.8f
+            textSize = 8f
             setPadding(0, 0, 0, dp(6))
         })
 
@@ -841,10 +844,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         card.addView(Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30))
             text = btnLabel
             setTextColor(Color.BLACK)
-            textSize = 8.5f
+            textSize = 9f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, 0)
             background = makeBoxDrawable(btnBg, btnBg, 8f, 0)
@@ -921,11 +924,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(14), dp(11), dp(14), dp(11))
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
                     background = makeBoxDrawable(
                         if (isCurrent) "#18263d" else "#151d2e",
                         if (isCurrent) "#18263d" else "#151d2e",
-                        12f,
+                        10f,
                         0
                     )
                 }
@@ -938,22 +941,22 @@ class MainActivity : AppCompatActivity() {
                 infoCol.addView(TextView(this).apply {
                     text = "Lv$lv ${fullModel.name}  •  $costLabel"
                     setTextColor(Color.WHITE)
-                    textSize = 11.5f
+                    textSize = 12f
                     typeface = Typeface.DEFAULT_BOLD
                 })
                 infoCol.addView(TextView(this).apply {
                     text = if (unlocked) "Unlocked" else "Locked • $cost coins"
                     setTextColor(if (unlocked) Color.parseColor("#4ade80") else Color.parseColor("#94a3b8"))
-                    textSize = 9.5f
+                    textSize = 10f
                 })
                 card.addView(infoCol)
 
                 val actionBtn = Button(this).apply {
                     text = if (unlocked) "PLAY" else "UNLOCK"
                     setTextColor(if (unlocked) Color.BLACK else Color.WHITE)
-                    textSize = 9.5f
+                    textSize = 10f
                     typeface = Typeface.DEFAULT_BOLD
-                    setPadding(dp(14), dp(5), dp(14), dp(5))
+                    setPadding(dp(16), dp(6), dp(16), dp(6))
                     background = makeBoxDrawable(
                         if (unlocked) "#facc15" else "#334155",
                         if (unlocked) "#facc15" else "#334155",
@@ -1024,11 +1027,11 @@ class MainActivity : AppCompatActivity() {
             tabNames.forEachIndexed { index, label ->
                 val selected = index == activeTab
                 tabRow.addView(Button(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply {
                         rightMargin = dp(6)
                     }
                     text = label
-                    textSize = 9.5f
+                    textSize = 10f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(if (selected) Color.BLACK else Color.parseColor("#cbd5e1"))
                     setPadding(dp(12), 0, dp(12), 0)
@@ -1166,25 +1169,18 @@ class MainActivity : AppCompatActivity() {
         }
         panelContainer.removeAllViews()
         panelContainer.visibility = View.VISIBLE
-        panelContainer.setBackgroundColor(Color.argb(185, 4, 7, 15))
+        panelContainer.setBackgroundColor(Color.parseColor("#121826"))
 
         val sheet = LinearLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP
-            ).apply {
-                setMargins(dp(12), dp(116), dp(12), dp(24))
-            }
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(6), 0, dp(10))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#121826"))
-                cornerRadius = dp(16).toFloat()
-            }
+            setPadding(0, dp(10), 0, dp(14))
+            setBackgroundColor(Color.parseColor("#121826"))
             isClickable = true
             isFocusable = true
-            setOnClickListener {}
         }
 
         val header = LinearLayout(this).apply {
@@ -1194,21 +1190,21 @@ class MainActivity : AppCompatActivity() {
             )
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(16), dp(10))
+            setPadding(dp(14), dp(12), dp(16), dp(12))
         }
         header.addView(TextView(this).apply {
             text = "←"
             setTextColor(Color.WHITE)
-            textSize = 18f
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(4), dp(2), dp(12), dp(2))
+            setPadding(dp(4), dp(2), dp(14), dp(2))
             setOnClickListener { closePanel(returnToDrawer = true) }
         })
         header.addView(TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             text = title
             setTextColor(Color.WHITE)
-            textSize = 14.5f
+            textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
         })
         sheet.addView(header)
@@ -1218,14 +1214,18 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(1)
             ).apply {
-                bottomMargin = dp(6)
+                bottomMargin = dp(8)
             }
             setBackgroundColor(Color.parseColor("#1f293d"))
         })
 
         val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(380))
-            setPadding(dp(10), dp(2), dp(10), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+            setPadding(dp(10), dp(2), dp(10), dp(8))
         }
         val contentCol = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1250,8 +1250,14 @@ class MainActivity : AppCompatActivity() {
         lastDrawerSource = DrawerSource.NONE
         if (returnToDrawer) {
             when (sourceToRestore) {
-                DrawerSource.LEFT -> drawerLayout.openDrawer(GravityCompat.START)
-                DrawerSource.RIGHT -> drawerLayout.openDrawer(GravityCompat.END)
+                DrawerSource.LEFT -> {
+                    drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
+                    drawerLayout.openDrawer(GravityCompat.START)
+                }
+                DrawerSource.RIGHT -> {
+                    drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
+                    drawerLayout.openDrawer(GravityCompat.END)
+                }
                 DrawerSource.NONE -> Unit
             }
         }
@@ -1314,8 +1320,14 @@ class MainActivity : AppCompatActivity() {
             closePanel(returnToDrawer = true)
             return
         }
-        if (drawerLayout.isDrawerOpen(GravityCompat.START) || drawerLayout.isDrawerOpen(GravityCompat.END)) {
-            drawerLayout.closeDrawers()
+        if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+            drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
+            drawerLayout.closeDrawer(GravityCompat.START)
+            return
+        }
+        if (drawerLayout.isDrawerOpen(GravityCompat.END)) {
+            drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.END)
+            drawerLayout.closeDrawer(GravityCompat.END)
             return
         }
         showExitConfirmDialog()
@@ -1388,10 +1400,10 @@ class MainActivity : AppCompatActivity() {
             }
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             background = GradientDrawable().apply {
                 setColor(Color.parseColor(if (equipped) "#17273b" else "#151d2e"))
-                cornerRadius = dp(12).toFloat()
+                cornerRadius = dp(10).toFloat()
             }
 
             val dot = View(this@MainActivity).apply {
@@ -1406,7 +1418,7 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = title
                 setTextColor(Color.WHITE)
-                textSize = 9.5f
+                textSize = 10f
             })
 
             val btnLabel = when {
@@ -1425,7 +1437,7 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(Color.BLACK)
                 textSize = 9.5f
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(11), dp(5), dp(11), dp(5))
+                setPadding(dp(12), dp(5), dp(12), dp(5))
                 background = makeBoxDrawable(btnBg, btnBg, 16f, 0)
                 setOnClickListener { onClick() }
             })
