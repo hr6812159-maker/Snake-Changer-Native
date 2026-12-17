@@ -30,27 +30,36 @@ class MenuController(
 
     private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
 
-    private fun cardBg(
+    private fun flatSurface(
         topHex: String,
         botHex: String,
-        strokeHex: String,
-        radiusDp: Float = 14f,
-        strokeDp: Int = 2
+        radiusDp: Float = 14f
     ): GradientDrawable {
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(Color.parseColor(topHex), Color.parseColor(botHex))
         ).apply {
             cornerRadius = dp(radiusDp.toInt()).toFloat()
-            setStroke(dp(strokeDp), Color.parseColor(strokeHex))
         }
     }
 
-    private fun pillBg(fillHex: String, strokeHex: String, radiusDp: Float = 20f): GradientDrawable {
+    private fun softPill(fillHex: String, radiusDp: Float = 18f): GradientDrawable {
         return GradientDrawable().apply {
             setColor(Color.parseColor(fillHex))
             cornerRadius = dp(radiusDp.toInt()).toFloat()
-            setStroke(dp(1), Color.parseColor(strokeHex))
+        }
+    }
+
+    private fun hairlineDivider(): View {
+        return View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(1)
+            ).apply {
+                topMargin = dp(2)
+                bottomMargin = dp(2)
+            }
+            setBackgroundColor(Color.parseColor("#232d42"))
         }
     }
 
@@ -69,7 +78,7 @@ class MenuController(
             val r = minOf(width, height) * 0.44f
 
             paint.style = Paint.Style.FILL
-            paint.color = Color.parseColor("#1a1405")
+            paint.color = Color.parseColor("#18150c")
             canvas.drawCircle(cx, cy, r, paint)
 
             canvas.save()
@@ -124,16 +133,16 @@ class MenuController(
             layoutParams = ViewGroup.LayoutParams(dp(234), ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(14))
-            background = cardBg("#0b1020", "#141c33", "#00ffff", 18f, 2)
+            background = flatSurface("#0b101d", "#121a2e", 18f)
 
             val topBanner = LinearLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) }
+                ).apply { bottomMargin = dp(8) }
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(10), dp(10), dp(10), dp(10))
-                background = cardBg("#162238", "#0e1526", "#00ff88", 12f, 1)
+                background = flatSurface("#142036", "#10192b", 12f)
             }
 
             val titleRow = LinearLayout(context).apply {
@@ -158,7 +167,7 @@ class MenuController(
                 typeface = Typeface.DEFAULT_BOLD
             })
             brandCol.addView(TextView(context).apply {
-                text = "≡ ARCADE & WILD MODES"
+                text = "ARCADE & WILD MODES"
                 setTextColor(Color.parseColor("#8fa4c4"))
                 textSize = 8f
                 typeface = Typeface.DEFAULT_BOLD
@@ -172,7 +181,7 @@ class MenuController(
                 textSize = 11f
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(0, 0, 0, 0)
-                background = pillBg("#261428", "#ff4d79", 14f)
+                background = softPill("#261724", 14f)
                 setOnClickListener { onClose() }
             })
             topBanner.addView(titleRow)
@@ -185,7 +194,7 @@ class MenuController(
             })
             addView(topBanner)
 
-            addView(makeMenuItemCard(
+            addView(makeMenuItemRow(
                 badge = "30 LV",
                 title = "REAL SNAKE WORLD",
                 subtitle = "Species & survival goals",
@@ -195,8 +204,9 @@ class MenuController(
                     onOpenRealSnakes()
                 }
             ))
+            addView(hairlineDivider())
 
-            addView(makeMenuItemCard(
+            addView(makeMenuItemRow(
                 badge = "15 LV",
                 title = "CLASSIC SNAKE",
                 subtitle = "Arcade levels & speed",
@@ -206,8 +216,9 @@ class MenuController(
                     onOpenClassicLevels()
                 }
             ))
+            addView(hairlineDivider())
 
-            addView(makeMenuItemCard(
+            addView(makeMenuItemRow(
                 badge = "SKIN",
                 title = "SHOP UNIQUE",
                 subtitle = "Food, body, full & head",
@@ -217,8 +228,9 @@ class MenuController(
                     onOpenShop()
                 }
             ))
+            addView(hairlineDivider())
 
-            addView(makeMenuItemCard(
+            addView(makeMenuItemRow(
                 badge = "WIN",
                 title = "SPIN WHEEL",
                 subtitle = "500 / 700 / 1000 coins",
@@ -233,12 +245,12 @@ class MenuController(
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     dp(38)
-                ).apply { topMargin = dp(4) }
+                ).apply { topMargin = dp(8) }
                 text = "EXIT GAME"
                 setTextColor(Color.WHITE)
                 textSize = 10.5f
                 typeface = Typeface.DEFAULT_BOLD
-                background = pillBg("#3b1219", "#ff4444", 12f)
+                background = softPill("#36141b", 12f)
                 setOnClickListener {
                     onClose()
                     onExitApp()
@@ -256,20 +268,20 @@ class MenuController(
             layoutParams = ViewGroup.LayoutParams(dp(218), ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(14))
-            background = cardBg("#0b1020", "#141c33", "#00ff88", 18f, 2)
+            background = flatSurface("#0b101d", "#121a2e", 18f)
 
             val headRow = LinearLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) }
+                ).apply { bottomMargin = dp(8) }
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
 
             headRow.addView(TextView(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                text = "≡ QUICK MENU"
+                text = "QUICK MENU"
                 setTextColor(Color.parseColor("#00ff88"))
                 textSize = 12.5f
                 typeface = Typeface.DEFAULT_BOLD
@@ -282,12 +294,12 @@ class MenuController(
                 textSize = 11f
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(0, 0, 0, 0)
-                background = pillBg("#261428", "#ff4d79", 14f)
+                background = softPill("#261724", 14f)
                 setOnClickListener { onClose() }
             })
             addView(headRow)
 
-            addView(makeMenuItemCard(
+            addView(makeMenuItemRow(
                 badge = "GEAR",
                 title = "SETTINGS",
                 subtitle = "Audio, vibe, trail & info",
@@ -297,8 +309,9 @@ class MenuController(
                     onOpenSettings()
                 }
             ))
+            addView(hairlineDivider())
 
-            addView(makeMenuItemCard(
+            addView(makeMenuItemRow(
                 badge = if (soundOn) "ON" else "OFF",
                 title = if (soundOn) "SOUND: ACTIVE" else "SOUND: MUTED",
                 subtitle = "Tap to switch audio",
@@ -308,8 +321,9 @@ class MenuController(
                     onToggleSound()
                 }
             ))
+            addView(hairlineDivider())
 
-            addView(makeMenuItemCard(
+            addView(makeMenuItemRow(
                 badge = if (isPaused) "PLAY" else "PAUSE",
                 title = if (isPaused) "RESUME MATCH" else "PAUSE MATCH",
                 subtitle = "Same as OK button",
@@ -322,7 +336,7 @@ class MenuController(
         }
     }
 
-    private fun makeMenuItemCard(
+    private fun makeMenuItemRow(
         badge: String,
         title: String,
         subtitle: String,
@@ -334,11 +348,11 @@ class MenuController(
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
+            )
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(9), dp(10), dp(9))
-            background = cardBg("#131b2e", "#1b2640", accentHex, 12f, 1)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            background = flatSurface("#11192b", "#162138", 11f)
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
@@ -350,7 +364,7 @@ class MenuController(
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 setPadding(dp(6), dp(4), dp(6), dp(4))
-                background = pillBg(accentHex, accentHex, 8f)
+                background = softPill(accentHex, 8f)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
