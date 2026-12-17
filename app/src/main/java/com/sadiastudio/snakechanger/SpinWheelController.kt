@@ -1,4 +1,4 @@
-package com.sadiastudio.snakechanger
+package com.sadiastudio.snakechanger.spinwheel
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
