@@ -29,27 +29,36 @@ class SettingsController(
 
     private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
 
-    private fun gradientCard(
+    private fun flatSurface(
         topHex: String,
         botHex: String,
-        strokeHex: String,
-        radiusDp: Float = 14f,
-        strokeDp: Int = 2
+        radiusDp: Float = 14f
     ): GradientDrawable {
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(Color.parseColor(topHex), Color.parseColor(botHex))
         ).apply {
             cornerRadius = dp(radiusDp.toInt()).toFloat()
-            setStroke(dp(strokeDp), Color.parseColor(strokeHex))
         }
     }
 
-    private fun pillBg(fillHex: String, strokeHex: String, radiusDp: Float = 18f): GradientDrawable {
+    private fun softPill(fillHex: String, radiusDp: Float = 18f): GradientDrawable {
         return GradientDrawable().apply {
             setColor(Color.parseColor(fillHex))
             cornerRadius = dp(radiusDp.toInt()).toFloat()
-            setStroke(dp(1), Color.parseColor(strokeHex))
+        }
+    }
+
+    private fun hairlineDivider(): View {
+        return View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(1)
+            ).apply {
+                topMargin = dp(2)
+                bottomMargin = dp(2)
+            }
+            setBackgroundColor(Color.parseColor("#232d42"))
         }
     }
 
@@ -158,14 +167,14 @@ class SettingsController(
         }
         startGearSpin(headerGear)
 
-        val profileCard = LinearLayout(context).apply {
+        val profileSurface = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(10) }
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = gradientCard("#0e1829", "#17263d", "#00ffff", 15f, 2)
+            background = flatSurface("#0f192b", "#16243d", 15f)
         }
 
         val topIdentityRow = LinearLayout(context).apply {
@@ -195,9 +204,9 @@ class SettingsController(
             typeface = Typeface.DEFAULT_BOLD
         })
         topIdentityRow.addView(idTextCol)
-        profileCard.addView(topIdentityRow)
+        profileSurface.addView(topIdentityRow)
 
-        profileCard.addView(TextView(context).apply {
+        profileSurface.addView(TextView(context).apply {
             text = "COINS: $coins   |   BEST SCORE: $highScore"
             setTextColor(Color.parseColor("#ffeb3b"))
             textSize = 10.5f
@@ -205,58 +214,68 @@ class SettingsController(
             setPadding(0, dp(4), 0, dp(6))
         })
 
-        profileCard.addView(TextView(context).apply {
+        profileSurface.addView(TextView(context).apply {
             text = "Classic 15: Lv $currentLevel/15 (Unlocked $classicUnlocked/15)"
             setTextColor(Color.parseColor("#d8e6f8"))
             textSize = 9.5f
         })
 
-        profileCard.addView(TextView(context).apply {
+        profileSurface.addView(TextView(context).apply {
             text = "Real 30: Lv $realLevelNo $realSpeciesName ($realBest/$realGoal) • Unlocked $realUnlockedCount/30"
             setTextColor(Color.parseColor("#00ff88"))
             textSize = 9.5f
             setPadding(0, dp(2), 0, 0)
         })
-        root.addView(profileCard)
+        root.addView(profileSurface)
 
         root.addView(sectionHeader("GAMEPLAY PREFERENCES", "#00ff88"))
 
-        root.addView(buildSwitchRow(
+        val prefsGroup = LinearLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = flatSurface("#0d1320", "#131c2e", 14f)
+        }
+
+        prefsGroup.addView(buildSwitchRow(
             title = "Sound Effects",
             subtitle = "In-game audio & rattle effects",
             enabled = soundOn,
             accentHex = "#00ffff",
             onClick = onToggleSound
         ))
+        prefsGroup.addView(hairlineDivider())
 
-        root.addView(buildSwitchRow(
+        prefsGroup.addView(buildSwitchRow(
             title = "Haptic Vibration",
             subtitle = "Touch & collision feedback",
             enabled = vibOn,
             accentHex = "#00ff88",
             onClick = onToggleVibration
         ))
+        prefsGroup.addView(hairlineDivider())
 
-        root.addView(buildSwitchRow(
+        prefsGroup.addView(buildSwitchRow(
             title = "Snake Trail Effect",
             subtitle = "Dynamic motion trail while moving",
             enabled = trailOn,
             accentHex = "#ff9900",
             onClick = onToggleTrail
         ))
+        root.addView(prefsGroup)
 
-        val rateCard = LinearLayout(context).apply {
+        val rateSurface = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(10)
-            }
+            ).apply { bottomMargin = dp(10) }
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = gradientCard("#241f0b", "#171407", "#ffeb3b", 14f, 2)
+            background = flatSurface("#211c0b", "#171307", 14f)
         }
 
         val rateTextCol = LinearLayout(context).apply {
@@ -274,20 +293,20 @@ class SettingsController(
             setTextColor(Color.parseColor("#e2d7a7"))
             textSize = 9f
         })
-        rateCard.addView(rateTextCol)
+        rateSurface.addView(rateTextCol)
 
-        rateCard.addView(Button(context).apply {
+        rateSurface.addView(Button(context).apply {
             text = "RATE US"
             setTextColor(Color.BLACK)
             textSize = 9.5f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(14), dp(6), dp(14), dp(6))
-            background = pillBg("#ffeb3b", "#ffeb3b", 16f)
+            background = softPill("#ffeb3b", 16f)
             setOnClickListener { onRateUsClick() }
         })
-        root.addView(rateCard)
+        root.addView(rateSurface)
 
-        val resetCard = LinearLayout(context).apply {
+        val resetSurface = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -295,7 +314,7 @@ class SettingsController(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = gradientCard("#241016", "#150a0e", "#ff4d79", 14f, 1)
+            background = flatSurface("#211016", "#150a0e", 14f)
         }
 
         val resetCol = LinearLayout(context).apply {
@@ -313,29 +332,29 @@ class SettingsController(
             setTextColor(Color.parseColor("#cfa3b0"))
             textSize = 8.8f
         })
-        resetCard.addView(resetCol)
+        resetSurface.addView(resetCol)
 
-        resetCard.addView(Button(context).apply {
+        resetSurface.addView(Button(context).apply {
             text = "RESET"
             setTextColor(Color.WHITE)
             textSize = 9.5f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = pillBg("#9e1b32", "#ff4d79", 16f)
+            background = softPill("#9e1b32", 16f)
             setOnClickListener { onRequestSecureReset() }
         })
-        root.addView(resetCard)
+        root.addView(resetSurface)
 
         root.addView(sectionHeader("ABOUT & PRIVACY", "#00ffff"))
 
-        val infoCard = LinearLayout(context).apply {
+        val infoSurface = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(12))
-            background = gradientCard("#0d1320", "#131b2e", "#2b3a55", 14f, 1)
+            background = flatSurface("#0d1320", "#131b2e", 14f)
         }
 
         val infoLines = listOf(
@@ -346,7 +365,7 @@ class SettingsController(
             "Permissions: Network for updates/features, vibrate & alerts for play"
         )
         infoLines.forEachIndexed { index, line ->
-            infoCard.addView(TextView(context).apply {
+            infoSurface.addView(TextView(context).apply {
                 text = line
                 setTextColor(if (index < 2) Color.WHITE else Color.parseColor("#a6b8d4"))
                 textSize = 9.2f
@@ -354,7 +373,7 @@ class SettingsController(
                 setPadding(0, if (index == 0) 0 else dp(3), 0, dp(2))
             })
         }
-        root.addView(infoCard)
+        root.addView(infoSurface)
 
         return root
     }
@@ -392,16 +411,14 @@ class SettingsController(
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
+            )
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = gradientCard(
-                if (enabled) "#101b2d" else "#12151f",
-                if (enabled) "#16263f" else "#181c29",
-                if (enabled) accentHex else "#2a3142",
-                13f,
-                1
+            setPadding(dp(6), dp(9), dp(6), dp(9))
+            background = flatSurface(
+                if (enabled) "#101c30" else "#0f1422",
+                if (enabled) "#152540" else "#131929",
+                11f
             )
 
             addView(rowGear)
@@ -429,9 +446,8 @@ class SettingsController(
                 textSize = 9.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(dp(14), dp(5), dp(14), dp(5))
-                background = pillBg(
+                background = softPill(
                     if (enabled) accentHex else "#282e3d",
-                    if (enabled) accentHex else "#465066",
                     16f
                 )
                 setOnClickListener { onClick() }
