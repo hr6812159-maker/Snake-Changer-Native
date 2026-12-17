@@ -1,11 +1,8 @@
 package com.sadiastudio.snakechanger
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -15,7 +12,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -27,6 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import com.sadiastudio.snakechanger.loading.SnakeLoadingController
+import com.sadiastudio.snakechanger.spinwheel.SpinWheelController
 import java.util.Locale
 import kotlin.random.Random
 
@@ -52,10 +49,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var soundTopText: TextView
 
     private var loadingController: SnakeLoadingController? = null
+    private var spinWheelController: SpinWheelController? = null
 
     private lateinit var panelContainer: FrameLayout
     private var lastDrawerSource: DrawerSource = DrawerSource.NONE
-    private var wheelAnimator: ValueAnimator? = null
 
     private var playMode: PlayMode = PlayMode.CLASSIC_15
     private var currentRealSpeciesIdx: Int = 0
@@ -175,7 +172,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateCanvasHeightForMode() {
-        // +20dp taller than 224dp for REAL_30 mode
         val targetHeightDp = if (playMode == PlayMode.REAL_30) 244 else 164
         val lp = canvasFrame.layoutParams
         if (lp != null && lp.height != dp(targetHeightDp)) {
@@ -655,7 +651,6 @@ class MainActivity : AppCompatActivity() {
             })
             body.addView(modeSwitchCard)
 
-            // 2-column box card layout for all 30 levels
             var i = 0
             while (i < realSnakeSpeciesList.size) {
                 val pairRow = LinearLayout(this).apply {
@@ -1051,123 +1046,23 @@ class MainActivity : AppCompatActivity() {
     private fun openSpinWheelPanel(source: DrawerSource = DrawerSource.NONE) {
         pauseActiveMode()
         adManager.preloadSpinRewardedAd()
-        showPanel(title = "SPIN WHEEL - Reward 1500/2000/3000 Coins", source = source) { body ->
-            val wrap = LinearLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-            }
-
-            val wheelView = object : View(this) {
-                var angleDeg = 0f
-                private val slicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-                private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    textAlign = Paint.Align.CENTER
-                    typeface = Typeface.DEFAULT_BOLD
-                }
-                private val colors = listOf(
-                    Color.CYAN,
-                    Color.MAGENTA,
-                    Color.WHITE,
-                    Color.YELLOW,
-                    Color.parseColor("#00ff88"),
-                    Color.parseColor("#ff9900")
-                )
-                private val labels = listOf("1500", "2000", "3000", "1500", "2000", "3000")
-
-                override fun onDraw(canvas: Canvas) {
-                    super.onDraw(canvas)
-                    val cx = width * 0.5f
-                    val cy = height * 0.5f
-                    val radius = minOf(width, height) * 0.45f
-
-                    canvas.save()
-                    canvas.rotate(angleDeg, cx, cy)
-                    for (i in 0 until 6) {
-                        slicePaint.color = colors[i]
-                        canvas.drawArc(
-                            cx - radius, cy - radius, cx + radius, cy + radius,
-                            i * 60f, 60f, true, slicePaint
-                        )
-                        val midRad = Math.toRadians((i * 60 + 30).toDouble())
-                        val lx = cx + (Math.cos(midRad) * radius * 0.62f).toFloat()
-                        val ly = cy + (Math.sin(midRad) * radius * 0.62f).toFloat()
-                        labelPaint.color = Color.BLACK
-                        labelPaint.textSize = 24f
-                        canvas.drawText(labels[i], lx, ly + 8f, labelPaint)
-                    }
-                    canvas.restore()
-
-                    slicePaint.color = Color.BLACK
-                    canvas.drawCircle(cx, cy, radius * 0.22f, slicePaint)
-                    labelPaint.color = Color.CYAN
-                    labelPaint.textSize = 22f
-                    canvas.drawText("SGS", cx, cy + 7f, labelPaint)
-                }
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(dp(180), dp(180)).apply {
-                    bottomMargin = dp(12)
-                }
-            }
-            wrap.addView(wheelView)
-
-            val resultText = TextView(this).apply {
-                text = "Current Coins: $coins"
-                setTextColor(Color.parseColor("#00ff88"))
-                textSize = 12.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 0, 0, dp(10))
-            }
-            wrap.addView(resultText)
-
-            val spinBtn = Button(this).apply {
-                text = "SPIN WHEEL (+1500 / 2000 / 3000)"
-                setTextColor(Color.BLACK)
-                textSize = 10.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(18), dp(8), dp(18), dp(8))
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(Color.CYAN, Color.MAGENTA)
-                ).apply { cornerRadius = dp(24).toFloat() }
-            }
-
-            fun startWheelSpin() {
-                resultText.text = "Spinning..."
-                val reward = GameData.spinRewards[Random.nextInt(GameData.spinRewards.size)]
-                val startAngle = wheelView.angleDeg % 360f
-                val targetAngle = startAngle + 1440f + Random.nextInt(360).toFloat()
-                wheelAnimator?.cancel()
-                wheelAnimator = ValueAnimator.ofFloat(startAngle, targetAngle).apply {
-                    duration = 2200L
-                    interpolator = DecelerateInterpolator()
-                    addUpdateListener { anim ->
-                        wheelView.angleDeg = anim.animatedValue as Float
-                        wheelView.invalidate()
-                    }
-                    addListener(object : android.animation.AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(animation: android.animation.Animator) {
-                            updateCoins(coins + reward)
-                            resultText.text = "Won +$reward Coins! Total: $coins"
-                            spinBtn.isEnabled = true
+        showPanel(title = "SPIN WHEEL - Reward 500/700/1000 Coins", source = source) { body ->
+            spinWheelController?.release()
+            val controller = SpinWheelController(
+                context = this,
+                prefs = prefs,
+                getCurrentCoins = { coins },
+                onAddCoins = { reward -> updateCoins(coins + reward) },
+                onShowAdThenRun = { proceedAction ->
+                    adManager.showSpinRewardedAd(
+                        onProceedToSpin = {
+                            proceedAction()
                         }
-                    })
-                    start()
+                    )
                 }
-            }
-
-            spinBtn.setOnClickListener {
-                spinBtn.isEnabled = false
-                resultText.text = "Preparing Spin..."
-                adManager.showSpinRewardedAd(
-                    onProceedToSpin = {
-                        startWheelSpin()
-                    }
-                )
-            }
-            wrap.addView(spinBtn)
-            body.addView(wrap)
+            )
+            spinWheelController = controller
+            body.addView(controller.buildView())
         }
     }
 
@@ -1408,7 +1303,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun closePanel(returnToDrawer: Boolean = true) {
-        wheelAnimator?.cancel()
+        spinWheelController?.release()
         panelContainer.visibility = View.GONE
         panelContainer.removeAllViews()
         gameView.invalidate()
@@ -1491,8 +1386,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        wheelAnimator?.cancel()
         loadingController?.release()
+        spinWheelController?.release()
         gameView.stopLoop()
         realSnakeModeView.stopLoop()
         adManager.onDestroy()
