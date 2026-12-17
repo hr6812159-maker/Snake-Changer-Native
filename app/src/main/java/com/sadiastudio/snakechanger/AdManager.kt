@@ -4,51 +4,64 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import com.startapp.sdk.ads.banner.Banner
-import com.startapp.sdk.ads.banner.BannerListener
-import com.startapp.sdk.adsbase.Ad
-import com.startapp.sdk.adsbase.StartAppAd
-import com.startapp.sdk.adsbase.StartAppSDK
-import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener
-import com.startapp.sdk.adsbase.adlisteners.AdEventListener
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 
 class AdManager(private val activity: Activity) {
 
+    companion object {
+        // Official Google AdMob test ad unit IDs (replace with your live IDs before store release)
+        private const val TEST_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
+        private const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+    }
+
     private val handler = Handler(Looper.getMainLooper())
-    private var topBannerView: Banner? = null
-    private var rewardedAd: StartAppAd? = null
-    private var isRewardedReady = false
+    private var topBannerView: AdView? = null
+    private var rewardedAd: RewardedAd? = null
+
+    private var isSdkInitialized = false
+    private var isInitializingSdk = false
     private var isLoadingRewarded = false
     private var isDestroyed = false
     private var hasTriggeredTopAd = false
-    private var isSdkReady = false
     private var pendingTopBannerRequest = false
     private var pendingRewardedPreload = false
 
     init {
+        initMobileAdsSdk()
+    }
+
+    private fun initMobileAdsSdk() {
+        if (isDestroyed || activity.isFinishing || isSdkInitialized || isInitializingSdk) return
+        isInitializingSdk = true
         try {
-            StartAppSDK.initParams(activity.applicationContext, GameData.START_IO_APP_ID)
-                .setReturnAdsEnabled(false)
-                .setCallback {
-                    handler.post {
-                        if (isDestroyed || activity.isFinishing) return@post
-                        isSdkReady = true
-                        if (pendingTopBannerRequest) {
-                            pendingTopBannerRequest = false
-                            createAndLoadTopBanner()
-                        }
-                        if (pendingRewardedPreload || (!isRewardedReady && !isLoadingRewarded)) {
-                            pendingRewardedPreload = false
-                            loadRewardedInternal()
-                        }
+            MobileAds.initialize(activity.applicationContext) {
+                handler.post {
+                    isInitializingSdk = false
+                    if (isDestroyed || activity.isFinishing) return@post
+                    isSdkInitialized = true
+                    if (pendingTopBannerRequest) {
+                        pendingTopBannerRequest = false
+                        createAndLoadTopBanner()
+                    }
+                    if (pendingRewardedPreload || (!isLoadingRewarded && rewardedAd == null)) {
+                        pendingRewardedPreload = false
+                        loadRewardedInternal()
                     }
                 }
-                .init()
-            StartAppAd.disableSplash()
+            }
         } catch (_: Throwable) {
+            isInitializingSdk = false
         }
     }
 
@@ -58,8 +71,9 @@ class AdManager(private val activity: Activity) {
         if (rootGroup == null) return
 
         hasTriggeredTopAd = true
-        if (!isSdkReady) {
+        if (!isSdkInitialized) {
             pendingTopBannerRequest = true
+            initMobileAdsSdk()
             return
         }
         createAndLoadTopBanner()
@@ -74,93 +88,91 @@ class AdManager(private val activity: Activity) {
         }
 
         try {
-            val banner = Banner(activity, object : BannerListener {
-                override fun onReceiveAd(bannerView: View?) {
-                    try {
-                        bannerView?.visibility = View.VISIBLE
-                    } catch (_: Throwable) {
-                    }
-                }
-
-                override fun onFailedToReceiveAd(bannerView: View?) {
-                    if (!isDestroyed && !activity.isFinishing) {
-                        handler.postDelayed({
-                            if (!isDestroyed && !activity.isFinishing && isSdkReady) {
-                                try {
-                                    topBannerView?.loadAd()
-                                } catch (_: Throwable) {
-                                }
-                            }
-                        }, 6000)
-                    }
-                }
-
-                override fun onImpression(bannerView: View?) {}
-                override fun onClick(bannerView: View?) {}
-            }).apply {
+            val adView = AdView(activity).apply {
+                setAdSize(AdSize.BANNER)
+                adUnitId = TEST_BANNER_AD_UNIT_ID
                 layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 ).apply {
-                    topMargin = dp(2)
+                    topMargin = dp(4)
+                }
+                adListener = object : AdListener() {
+                    override fun onAdLoaded() {
+                        if (!isDestroyed && !activity.isFinishing) {
+                            visibility = android.view.View.VISIBLE
+                        }
+                    }
+
+                    override fun onAdFailedToLoad(adError: LoadAdError) {
+                        if (!isDestroyed && !activity.isFinishing) {
+                            handler.postDelayed({
+                                if (!isDestroyed && !activity.isFinishing && isSdkInitialized) {
+                                    try {
+                                        topBannerView?.loadAd(AdRequest.Builder().build())
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }, 6000L)
+                        }
+                    }
                 }
             }
 
-            topBannerView = banner
-            rootGroup.addView(banner)
-            try {
-                banner.loadAd()
-            } catch (_: Throwable) {
-            }
+            topBannerView = adView
+            rootGroup.addView(adView)
+            adView.loadAd(AdRequest.Builder().build())
         } catch (_: Throwable) {
             hasTriggeredTopAd = false
         }
     }
 
     fun preloadSpinRewardedAd() {
-        if (isDestroyed || activity.isFinishing || isLoadingRewarded || isRewardedReady) return
-        if (!isSdkReady) {
+        if (isDestroyed || activity.isFinishing || isLoadingRewarded || rewardedAd != null) return
+        if (!isSdkInitialized) {
             pendingRewardedPreload = true
+            initMobileAdsSdk()
             return
         }
         loadRewardedInternal()
     }
 
     private fun loadRewardedInternal() {
-        if (isDestroyed || activity.isFinishing || isLoadingRewarded || isRewardedReady) return
+        if (isDestroyed || activity.isFinishing || isLoadingRewarded || rewardedAd != null) return
         isLoadingRewarded = true
         try {
-            val ad = StartAppAd(activity)
-            ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
-                override fun onReceiveAd(adObj: Ad) {
-                    isLoadingRewarded = false
-                    if (isDestroyed || activity.isFinishing) {
-                        rewardedAd = null
-                        isRewardedReady = false
-                        return
+            val adRequest = AdRequest.Builder().build()
+            RewardedAd.load(
+                activity,
+                TEST_REWARDED_AD_UNIT_ID,
+                adRequest,
+                object : RewardedAdLoadCallback() {
+                    override fun onAdLoaded(ad: RewardedAd) {
+                        isLoadingRewarded = false
+                        if (isDestroyed || activity.isFinishing) {
+                            rewardedAd = null
+                            return
+                        }
+                        rewardedAd = ad
                     }
-                    rewardedAd = ad
-                    isRewardedReady = true
-                }
 
-                override fun onFailedToReceiveAd(adObj: Ad?) {
-                    isLoadingRewarded = false
-                    rewardedAd = null
-                    isRewardedReady = false
-                    if (!isDestroyed && !activity.isFinishing) {
-                        handler.postDelayed({
-                            if (!isDestroyed && !activity.isFinishing && isSdkReady) {
-                                loadRewardedInternal()
-                            }
-                        }, 5000)
+                    override fun onAdFailedToLoad(loadAdError: LoadAdError) {
+                        isLoadingRewarded = false
+                        rewardedAd = null
+                        if (!isDestroyed && !activity.isFinishing) {
+                            handler.postDelayed({
+                                if (!isDestroyed && !activity.isFinishing && isSdkInitialized) {
+                                    loadRewardedInternal()
+                                }
+                            }, 5000L)
+                        }
                     }
                 }
-            })
+            )
         } catch (_: Throwable) {
             isLoadingRewarded = false
             rewardedAd = null
-            isRewardedReady = false
         }
     }
 
@@ -171,7 +183,7 @@ class AdManager(private val activity: Activity) {
         }
 
         val adToShow = rewardedAd
-        if (adToShow == null || !isRewardedReady) {
+        if (adToShow == null) {
             preloadSpinRewardedAd()
             handler.post {
                 if (!isDestroyed && !activity.isFinishing) {
@@ -182,7 +194,6 @@ class AdManager(private val activity: Activity) {
         }
 
         rewardedAd = null
-        isRewardedReady = false
         var proceeded = false
 
         fun proceedOnce() {
@@ -197,22 +208,18 @@ class AdManager(private val activity: Activity) {
         }
 
         try {
-            adToShow.setVideoListener {
-                // Rewarded video finished
-            }
-            val shown = adToShow.showAd(object : AdDisplayListener {
-                override fun adHidden(ad: Ad) {
+            adToShow.fullScreenContentCallback = object : FullScreenContentCallback() {
+                override fun onAdDismissedFullScreenContent() {
                     proceedOnce()
                 }
 
-                override fun adDisplayed(ad: Ad) {}
-                override fun adClicked(ad: Ad) {}
-                override fun adNotDisplayed(ad: Ad) {
+                override fun onAdFailedToShowFullScreenContent(adError: AdError) {
                     proceedOnce()
                 }
-            })
-            if (!shown) {
-                proceedOnce()
+            }
+
+            adToShow.show(activity) {
+                // User earned reward from ad; spin wheel proceeds and grants spin coin reward
             }
         } catch (_: Throwable) {
             proceedOnce()
@@ -221,14 +228,14 @@ class AdManager(private val activity: Activity) {
 
     fun onResume() {
         try {
-            topBannerView?.showBanner()
+            topBannerView?.resume()
         } catch (_: Throwable) {
         }
     }
 
     fun onPause() {
         try {
-            topBannerView?.hideBanner()
+            topBannerView?.pause()
         } catch (_: Throwable) {
         }
     }
@@ -238,9 +245,12 @@ class AdManager(private val activity: Activity) {
         pendingTopBannerRequest = false
         pendingRewardedPreload = false
         handler.removeCallbacksAndMessages(null)
+        try {
+            topBannerView?.destroy()
+        } catch (_: Throwable) {
+        }
         topBannerView = null
         rewardedAd = null
-        isRewardedReady = false
     }
 
     private fun dp(value: Int): Int {
