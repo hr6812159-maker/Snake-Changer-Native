@@ -11,7 +11,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.cos
@@ -29,23 +28,23 @@ class SettingsController(
 
     private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
 
-    private fun flatSurface(
-        topHex: String,
-        botHex: String,
-        radiusDp: Float = 14f
-    ): GradientDrawable {
-        return GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor(topHex), Color.parseColor(botHex))
-        ).apply {
-            cornerRadius = dp(radiusDp.toInt()).toFloat()
+    private fun flatSurface(colorHex: String, radiusDp: Float = 0f): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(Color.parseColor(colorHex))
+            if (radiusDp > 0f) cornerRadius = dp(radiusDp.toInt()).toFloat()
         }
     }
 
-    private fun softPill(fillHex: String, radiusDp: Float = 18f): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(Color.parseColor(fillHex))
-            cornerRadius = dp(radiusDp.toInt()).toFloat()
+    private fun sectionDivider(): View {
+        return View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(6)
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            }
+            setBackgroundColor(Color.parseColor("#0b0f18"))
         }
     }
 
@@ -55,17 +54,51 @@ class SettingsController(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(1)
             ).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(2)
+                leftMargin = dp(16)
+                rightMargin = dp(16)
             }
-            setBackgroundColor(Color.parseColor("#232d42"))
+            setBackgroundColor(Color.parseColor("#1f293d"))
+        }
+    }
+
+    private fun sectionLabel(title: String): TextView {
+        return TextView(context).apply {
+            text = title
+            setTextColor(Color.parseColor("#7b8aa6"))
+            textSize = 10.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(16), dp(12), dp(16), dp(4))
+        }
+    }
+
+    private inner class ToggleSwitchView(
+        ctx: Context,
+        private val checked: Boolean,
+        private val activeHex: String = "#1a73e8"
+    ) : View(ctx) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val r = h * 0.5f
+
+            paint.style = Paint.Style.FILL
+            paint.color = Color.parseColor(if (checked) activeHex else "#434c5e")
+            canvas.drawRoundRect(0f, 0f, w, h, r, r, paint)
+
+            val knobR = h * 0.40f
+            val knobX = if (checked) w - r else r
+            paint.color = Color.WHITE
+            canvas.drawCircle(knobX, r, knobR, paint)
         }
     }
 
     private inner class GearWheelView(
         ctx: Context,
-        private val gearColorHex: String = "#00ff88",
-        private val centerHoleBgHex: String = "#0e1829"
+        private val gearColorHex: String = "#8fa4c4",
+        private val centerHoleBgHex: String = "#121826"
     ) : View(ctx) {
         var angleDeg: Float = 0f
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -158,253 +191,130 @@ class SettingsController(
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             orientation = LinearLayout.VERTICAL
+            background = flatSurface("#121826", 14f)
+            setPadding(0, dp(4), 0, dp(12))
         }
 
-        val headerGear = GearWheelView(context, "#00ff88", "#0e1829").apply {
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
-                rightMargin = dp(10)
+        val headerGear = GearWheelView(context, "#38bdf8", "#121826").apply {
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+                rightMargin = dp(12)
             }
         }
         startGearSpin(headerGear)
 
-        val profileSurface = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = flatSurface("#0f192b", "#16243d", 15f)
-        }
-
-        val topIdentityRow = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(4) }
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        topIdentityRow.addView(headerGear)
-
-        val idTextCol = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            orientation = LinearLayout.VERTICAL
-        }
-        idTextCol.addView(TextView(context).apply {
-            text = "SYSTEM SETTINGS  •  $gameName"
-            setTextColor(Color.CYAN)
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        idTextCol.addView(TextView(context).apply {
-            text = "ID: $playerId"
-            setTextColor(Color.parseColor("#9fb4d4"))
-            textSize = 9f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        topIdentityRow.addView(idTextCol)
-        profileSurface.addView(topIdentityRow)
-
-        profileSurface.addView(TextView(context).apply {
-            text = "COINS: $coins   |   BEST SCORE: $highScore"
-            setTextColor(Color.parseColor("#ffeb3b"))
-            textSize = 10.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(4), 0, dp(6))
-        })
-
-        profileSurface.addView(TextView(context).apply {
-            text = "Classic 15: Lv $currentLevel/15 (Unlocked $classicUnlocked/15)"
-            setTextColor(Color.parseColor("#d8e6f8"))
-            textSize = 9.5f
-        })
-
-        profileSurface.addView(TextView(context).apply {
-            text = "Real 30: Lv $realLevelNo $realSpeciesName ($realBest/$realGoal) • Unlocked $realUnlockedCount/30"
-            setTextColor(Color.parseColor("#00ff88"))
-            textSize = 9.5f
-            setPadding(0, dp(2), 0, 0)
-        })
-        root.addView(profileSurface)
-
-        root.addView(sectionHeader("GAMEPLAY PREFERENCES", "#00ff88"))
-
-        val prefsGroup = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            background = flatSurface("#0d1320", "#131c2e", 14f)
-        }
-
-        prefsGroup.addView(buildSwitchRow(
-            title = "Sound Effects",
-            subtitle = "In-game audio & rattle effects",
-            enabled = soundOn,
-            accentHex = "#00ffff",
-            onClick = onToggleSound
-        ))
-        prefsGroup.addView(hairlineDivider())
-
-        prefsGroup.addView(buildSwitchRow(
-            title = "Haptic Vibration",
-            subtitle = "Touch & collision feedback",
-            enabled = vibOn,
-            accentHex = "#00ff88",
-            onClick = onToggleVibration
-        ))
-        prefsGroup.addView(hairlineDivider())
-
-        prefsGroup.addView(buildSwitchRow(
-            title = "Snake Trail Effect",
-            subtitle = "Dynamic motion trail while moving",
-            enabled = trailOn,
-            accentHex = "#ff9900",
-            onClick = onToggleTrail
-        ))
-        root.addView(prefsGroup)
-
-        val rateSurface = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = flatSurface("#211c0b", "#171307", 14f)
-        }
-
-        val rateTextCol = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            orientation = LinearLayout.VERTICAL
-        }
-        rateTextCol.addView(TextView(context).apply {
-            text = "RATE 3+ & SUPPORT"
-            setTextColor(Color.parseColor("#ffeb3b"))
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        rateTextCol.addView(TextView(context).apply {
-            text = "Claim +$rateBonusCoins bonus coins once"
-            setTextColor(Color.parseColor("#e2d7a7"))
-            textSize = 9f
-        })
-        rateSurface.addView(rateTextCol)
-
-        rateSurface.addView(Button(context).apply {
-            text = "RATE US"
-            setTextColor(Color.BLACK)
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-            background = softPill("#ffeb3b", 16f)
-            setOnClickListener { onRateUsClick() }
-        })
-        root.addView(rateSurface)
-
-        val resetSurface = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = flatSurface("#211016", "#150a0e", 14f)
-        }
-
-        val resetCol = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            orientation = LinearLayout.VERTICAL
-        }
-        resetCol.addView(TextView(context).apply {
-            text = "Reset High Score"
-            setTextColor(Color.WHITE)
-            textSize = 10.5f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        resetCol.addView(TextView(context).apply {
-            text = "Coins, levels & shop items stay safe"
-            setTextColor(Color.parseColor("#cfa3b0"))
-            textSize = 8.8f
-        })
-        resetSurface.addView(resetCol)
-
-        resetSurface.addView(Button(context).apply {
-            text = "RESET"
-            setTextColor(Color.WHITE)
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = softPill("#9e1b32", 16f)
-            setOnClickListener { onRequestSecureReset() }
-        })
-        root.addView(resetSurface)
-
-        root.addView(sectionHeader("ABOUT & PRIVACY", "#00ffff"))
-
-        val infoSurface = LinearLayout(context).apply {
+        val accountRow = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(12))
-            background = flatSurface("#0d1320", "#131b2e", 14f)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
+        accountRow.addView(headerGear)
+
+        val accountCol = LinearLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            orientation = LinearLayout.VERTICAL
+        }
+        accountCol.addView(TextView(context).apply {
+            text = "$gameName  •  $playerId"
+            setTextColor(Color.WHITE)
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        accountCol.addView(TextView(context).apply {
+            text = "$coins coins  •  Best score $highScore"
+            setTextColor(Color.parseColor("#94a3b8"))
+            textSize = 10f
+            setPadding(0, dp(2), 0, 0)
+        })
+        accountRow.addView(accountCol)
+        root.addView(accountRow)
+
+        root.addView(sectionDivider())
+        root.addView(sectionLabel("General"))
+
+        root.addView(buildToggleRow(
+            title = "Sound effects",
+            subtitle = "Play sound and rattle audio during gameplay",
+            checked = soundOn,
+            onClick = onToggleSound
+        ))
+        root.addView(hairlineDivider())
+
+        root.addView(buildToggleRow(
+            title = "Haptic vibration",
+            subtitle = "Vibrate on turns, rewards and collisions",
+            checked = vibOn,
+            onClick = onToggleVibration
+        ))
+        root.addView(hairlineDivider())
+
+        root.addView(buildToggleRow(
+            title = "Snake trail effect",
+            subtitle = "Show smooth motion trail behind the snake",
+            checked = trailOn,
+            onClick = onToggleTrail
+        ))
+
+        root.addView(sectionDivider())
+        root.addView(sectionLabel("Progress & support"))
+
+        root.addView(buildNavRow(
+            title = "Classic & Real Snake progress",
+            subtitle = "C $currentLevel/15 ($classicUnlocked)  •  R$realLevelNo $realSpeciesName ($realBest/$realGoal, $realUnlockedCount/30)",
+            trailingText = "",
+            onClick = {}
+        ))
+        root.addView(hairlineDivider())
+
+        root.addView(buildNavRow(
+            title = "Rate $gameName",
+            subtitle = "Get +$rateBonusCoins bonus coins once",
+            trailingText = "Rate",
+            trailingColorHex = "#facc15",
+            onClick = onRateUsClick
+        ))
+        root.addView(hairlineDivider())
+
+        root.addView(buildNavRow(
+            title = "Reset high score",
+            subtitle = "Coins, levels and shop items stay saved",
+            trailingText = "Reset",
+            trailingColorHex = "#f87171",
+            onClick = onRequestSecureReset
+        ))
+
+        root.addView(sectionDivider())
+        root.addView(sectionLabel("About"))
 
         val infoLines = listOf(
-            "Game: $gameName ($brandName) • Rated 3+",
-            "Studio: $studioName • Dev: $developerName",
-            "Modes: 15 Classic levels + 30 Real Snake species",
-            "Save Data: Stored locally on device (coins, skins, progress)",
-            "Permissions: Network for updates/features, vibrate & alerts for play"
+            "App: $gameName ($brandName) • Rated 3+",
+            "Studio: $studioName • Developer: $developerName",
+            "Saved locally on device (coins, skins, levels)",
+            "Permissions: Network, vibrate & notifications"
         )
-        infoLines.forEachIndexed { index, line ->
-            infoSurface.addView(TextView(context).apply {
+        infoLines.forEachIndexed { idx, line ->
+            root.addView(TextView(context).apply {
                 text = line
-                setTextColor(if (index < 2) Color.WHITE else Color.parseColor("#a6b8d4"))
-                textSize = 9.2f
-                if (index < 2) typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, if (index == 0) 0 else dp(3), 0, dp(2))
+                setTextColor(if (idx == 0) Color.parseColor("#e2e8f0") else Color.parseColor("#8896b0"))
+                textSize = 10f
+                setPadding(dp(16), if (idx == 0) dp(8) else dp(3), dp(16), if (idx == infoLines.lastIndex) dp(8) else dp(3))
             })
         }
-        root.addView(infoSurface)
 
         return root
     }
 
-    private fun sectionHeader(label: String, hex: String): TextView {
-        return TextView(context).apply {
-            text = label
-            setTextColor(Color.parseColor(hex))
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(2), dp(4), 0, dp(6))
-        }
-    }
-
-    private fun buildSwitchRow(
+    private fun buildToggleRow(
         title: String,
         subtitle: String,
-        enabled: Boolean,
-        accentHex: String,
+        checked: Boolean,
         onClick: () -> Unit
     ): LinearLayout {
-        val accent = Color.parseColor(accentHex)
-        val rowGear = GearWheelView(
-            context,
-            if (enabled) accentHex else "#525b70",
-            if (enabled) "#101b2d" else "#12151f"
-        ).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-                rightMargin = dp(8)
-            }
-            angleDeg = if (enabled) 22f else 0f
+        val toggle = ToggleSwitchView(context, checked, "#1a73e8").apply {
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(24))
         }
 
         return LinearLayout(context).apply {
@@ -414,44 +324,81 @@ class SettingsController(
             )
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(9), dp(6), dp(9))
-            background = flatSurface(
-                if (enabled) "#101c30" else "#0f1422",
-                if (enabled) "#152540" else "#131929",
-                11f
-            )
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
 
-            addView(rowGear)
-
-            val labelCol = LinearLayout(context).apply {
+            val textCol = LinearLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 orientation = LinearLayout.VERTICAL
             }
-            labelCol.addView(TextView(context).apply {
+            textCol.addView(TextView(context).apply {
                 text = title
-                setTextColor(if (enabled) accent else Color.WHITE)
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#f1f5f9"))
+                textSize = 12.5f
             })
-            labelCol.addView(TextView(context).apply {
+            textCol.addView(TextView(context).apply {
                 text = subtitle
-                setTextColor(Color.parseColor("#97a6c2"))
-                textSize = 8.8f
+                setTextColor(Color.parseColor("#8896b0"))
+                textSize = 9.8f
+                setPadding(0, dp(2), dp(8), 0)
             })
-            addView(labelCol)
+            addView(textCol)
+            addView(toggle)
+        }
+    }
 
-            addView(Button(context).apply {
-                text = if (enabled) "ON" else "OFF"
-                setTextColor(if (enabled) Color.BLACK else Color.parseColor("#cbd5e1"))
-                textSize = 9.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(14), dp(5), dp(14), dp(5))
-                background = softPill(
-                    if (enabled) accentHex else "#282e3d",
-                    16f
-                )
-                setOnClickListener { onClick() }
+    private fun buildNavRow(
+        title: String,
+        subtitle: String,
+        trailingText: String,
+        trailingColorHex: String = "#8896b0",
+        onClick: () -> Unit
+    ): LinearLayout {
+        return LinearLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+
+            val textCol = LinearLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                orientation = LinearLayout.VERTICAL
+            }
+            textCol.addView(TextView(context).apply {
+                text = title
+                setTextColor(Color.parseColor("#f1f5f9"))
+                textSize = 12.5f
             })
+            textCol.addView(TextView(context).apply {
+                text = subtitle
+                setTextColor(Color.parseColor("#8896b0"))
+                textSize = 9.8f
+                setPadding(0, dp(2), dp(8), 0)
+            })
+            addView(textCol)
+
+            if (trailingText.isNotEmpty()) {
+                addView(TextView(context).apply {
+                    text = trailingText
+                    setTextColor(Color.parseColor(trailingColorHex))
+                    textSize = 11f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, 0, dp(6), 0)
+                })
+                addView(TextView(context).apply {
+                    text = "›"
+                    setTextColor(Color.parseColor("#6f7f9e"))
+                    textSize = 18f
+                })
+            }
         }
     }
 }
