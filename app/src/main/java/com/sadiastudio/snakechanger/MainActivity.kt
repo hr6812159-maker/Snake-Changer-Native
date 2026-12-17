@@ -26,6 +26,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import com.sadiastudio.snakechanger.loading.SnakeLoadingController
 import java.util.Locale
 import kotlin.random.Random
 
@@ -50,16 +51,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var speedTopText: TextView
     private lateinit var soundTopText: TextView
 
-    private lateinit var loadingOverlay: FrameLayout
-    private lateinit var stepViews: List<TextView>
-    private lateinit var progressBarFill: View
-    private lateinit var loadPercentText: TextView
+    private var loadingController: SnakeLoadingController? = null
 
     private lateinit var panelContainer: FrameLayout
     private var lastDrawerSource: DrawerSource = DrawerSource.NONE
-    private var loadingTimer: Runnable? = null
-    private var loadProgress = 0
-    private var loadingFinished = false
     private var wheelAnimator: ValueAnimator? = null
 
     private var playMode: PlayMode = PlayMode.CLASSIC_15
@@ -89,7 +84,7 @@ class MainActivity : AppCompatActivity() {
 
         adManager.triggerTopBannerAd()
         syncAllUi()
-        startFiveStepLoading()
+        loadingController?.start()
 
         try {
             UpdateChecker.checkForUpdate(this)
@@ -297,8 +292,6 @@ class MainActivity : AppCompatActivity() {
         topSpaceAndNav.addView(topNavRow)
         mainColumn.addView(topSpaceAndNav)
 
-
-
         val gameWrap = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -496,8 +489,12 @@ class MainActivity : AppCompatActivity() {
         }
         hostFrame.addView(panelContainer)
 
-        loadingOverlay = buildLoadingOverlay()
-        hostFrame.addView(loadingOverlay)
+        val controller = SnakeLoadingController(this) {
+            syncAllUi()
+            gameView.startNewMatch(autoBegin = false)
+        }
+        loadingController = controller
+        hostFrame.addView(controller.view)
 
         return hostFrame
     }
@@ -618,178 +615,6 @@ class MainActivity : AppCompatActivity() {
                 dialog.dismiss()
             }
             .show()
-    }
-
-    private fun buildLoadingOverlay(): FrameLayout {
-        val overlay = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setBackgroundColor(Color.BLACK)
-            visibility = View.VISIBLE
-            isClickable = true
-            isFocusable = true
-        }
-
-        val centerCol = LinearLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            )
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
-        }
-
-        val logoBox = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)).apply {
-                bottomMargin = dp(18)
-            }
-            text = "SGS"
-            gravity = Gravity.CENTER
-            setTextColor(Color.BLACK)
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#00ff88"), Color.CYAN)
-            ).apply {
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(2), Color.WHITE)
-            }
-        }
-        centerCol.addView(logoBox)
-
-        val stepsCol = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(270), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(14)
-            }
-            orientation = LinearLayout.VERTICAL
-        }
-
-        val initialLabels = listOf(
-            "☐ Engine Starting...",
-            "☐ Levels Checking...",
-            "☐ Skins Checking...",
-            "☐ Coins & Local Sync...",
-            "☐ Player Ready..."
-        )
-        stepViews = initialLabels.map { label ->
-            TextView(this).apply {
-                text = label
-                setTextColor(Color.parseColor("#666666"))
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, dp(3), 0, dp(3))
-                stepsCol.addView(this)
-            }
-        }
-        centerCol.addView(stepsCol)
-
-        val barBg = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(260), dp(8)).apply {
-                bottomMargin = dp(6)
-            }
-            background = makeBoxDrawable("#1a1a1a", "#1a1a1a", 10f, 0)
-            clipToOutline = true
-        }
-        progressBarFill = View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT)
-            setBackgroundColor(Color.parseColor("#00ff88"))
-        }
-        barBg.addView(progressBarFill)
-        centerCol.addView(barBg)
-
-        loadPercentText = TextView(this).apply {
-            text = "0%"
-            setTextColor(Color.parseColor("#00ff88"))
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        centerCol.addView(loadPercentText)
-
-        overlay.addView(centerCol)
-        return overlay
-    }
-
-    private fun startFiveStepLoading() {
-        loadProgress = 0
-        loadingFinished = false
-
-        val completedSteps = listOf(
-            "☑ Engine Hissing Active - SGS Core",
-            "☑ 15 Classic & 30 Real Snakes Ready",
-            "☑ Skins OK - Food Body Head Ready",
-            "☑ Coins Encrypted & Local Secure",
-            "☑ Player Ready - Snake Changer SGS"
-        )
-        val thresholds = listOf(5, 28, 48, 70, 88)
-        val maxFillWidth = dp(260)
-
-        progressBarFill.pivotX = 0f
-        progressBarFill.pivotY = dp(4).toFloat()
-        progressBarFill.scaleX = 0f
-        progressBarFill.layoutParams = FrameLayout.LayoutParams(
-            maxFillWidth,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-
-        val anim = ValueAnimator.ofFloat(0f, 100f).apply {
-            duration = 1150L
-            interpolator = android.view.animation.LinearInterpolator()
-            addUpdateListener { valueAnimator ->
-                if (loadingFinished) return@addUpdateListener
-                val exactPct = valueAnimator.animatedValue as Float
-                val displayPct = exactPct.toInt().coerceIn(0, 100)
-                if (displayPct != loadProgress) {
-                    loadProgress = displayPct
-                    loadPercentText.text = "$loadProgress%"
-                    for (i in thresholds.indices) {
-                        if (loadProgress >= thresholds[i] && stepViews[i].currentTextColor != Color.parseColor("#00ff88")) {
-                            stepViews[i].text = completedSteps[i]
-                            stepViews[i].setTextColor(Color.parseColor("#00ff88"))
-                        }
-                    }
-                }
-                progressBarFill.scaleX = (exactPct / 100f).coerceIn(0f, 1f)
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (!loadingFinished) {
-                        loadProgress = 100
-                        loadPercentText.text = "100%"
-                        progressBarFill.scaleX = 1f
-                        for (i in completedSteps.indices) {
-                            stepViews[i].text = completedSteps[i]
-                            stepViews[i].setTextColor(Color.parseColor("#00ff88"))
-                        }
-                        finishLoadingAndEnterGame()
-                    }
-                }
-            })
-        }
-
-        loadingTimer = Runnable { anim.cancel() }
-        anim.start()
-    }
-
-    private fun finishLoadingAndEnterGame() {
-        if (loadingFinished) return
-        loadingFinished = true
-        loadingTimer?.let { uiHandler.removeCallbacks(it) }
-        loadingOverlay.animate()
-            .alpha(0f)
-            .setDuration(180L)
-            .withEndAction {
-                loadingOverlay.visibility = View.GONE
-                loadingOverlay.alpha = 1f
-                progressBarFill.scaleX = 1f
-                syncAllUi()
-                gameView.startNewMatch(autoBegin = false)
-            }
-            .start()
     }
 
     private fun openRealSnakesPanel(source: DrawerSource = DrawerSource.NONE) {
@@ -1523,7 +1348,6 @@ class MainActivity : AppCompatActivity() {
         panelContainer.removeAllViews()
         panelContainer.visibility = View.VISIBLE
         panelContainer.setBackgroundColor(Color.TRANSPARENT)
-        panelContainer.setOnClickListener { closePanel(returnToDrawer = false) }
 
         val sheet = LinearLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -1668,7 +1492,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         wheelAnimator?.cancel()
-        loadingTimer?.let { uiHandler.removeCallbacks(it) }
+        loadingController?.release()
         gameView.stopLoop()
         realSnakeModeView.stopLoop()
         adManager.onDestroy()
