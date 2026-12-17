@@ -85,7 +85,6 @@ class MainActivity : AppCompatActivity() {
         val root = buildRootLayout()
         setContentView(root)
 
-        adManager.triggerTopBannerAd()
         syncAllUi()
         loadingController?.start()
 
@@ -583,6 +582,8 @@ class MainActivity : AppCompatActivity() {
         val controller = SnakeLoadingController(this) {
             syncAllUi()
             gameView.startNewMatch(autoBegin = false)
+            adManager.onLoadingFinished()
+            adManager.triggerTopBannerAd()
         }
         loadingController = controller
         hostFrame.addView(controller.view)
