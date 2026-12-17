@@ -271,9 +271,8 @@ class SettingsController(
 
         root.addView(buildNavRow(
             title = "Rate $gameName",
-            subtitle = "Get +$rateBonusCoins bonus coins once",
-            trailingText = "Rate",
-            trailingColorHex = "#facc15",
+            subtitle = "Rating link will be available after store release",
+            trailingText = "",
             onClick = onRateUsClick
         ))
         root.addView(hairlineDivider())
