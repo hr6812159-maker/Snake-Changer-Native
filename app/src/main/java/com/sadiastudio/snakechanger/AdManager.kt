@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.google.android.gms.ads.AdError
@@ -33,8 +34,10 @@ class AdManager(private val activity: Activity) {
     private var isInitializingSdk = false
     private var isLoadingRewarded = false
     private var isDestroyed = false
+    private var isLoadingFinished = false
     private var hasTriggeredTopAd = false
     private var pendingTopBannerRequest = false
+    private var pendingBannerShowAfterLoading = false
     private var pendingRewardedPreload = false
 
     init {
@@ -65,8 +68,39 @@ class AdManager(private val activity: Activity) {
         }
     }
 
+    fun onLoadingFinished() {
+        if (isDestroyed || activity.isFinishing) return
+        isLoadingFinished = true
+        if (pendingBannerShowAfterLoading || hasTriggeredTopAd) {
+            pendingBannerShowAfterLoading = false
+            topBannerView?.visibility = View.VISIBLE
+            if (!hasTriggeredTopAd) {
+                triggerTopBannerAd()
+            }
+        }
+    }
+
     fun triggerTopBannerAd() {
-        if (isDestroyed || activity.isFinishing || hasTriggeredTopAd) return
+        if (isDestroyed || activity.isFinishing) return
+        if (!isLoadingFinished) {
+            pendingBannerShowAfterLoading = true
+            if (!hasTriggeredTopAd) {
+                val rootGroup: ViewGroup? = activity.findViewById(android.R.id.content)
+                if (rootGroup != null) {
+                    hasTriggeredTopAd = true
+                    if (!isSdkInitialized) {
+                        pendingTopBannerRequest = true
+                        initMobileAdsSdk()
+                    } else {
+                        createAndLoadTopBanner(initiallyVisible = false)
+                    }
+                }
+            }
+            return
+        }
+
+        topBannerView?.visibility = View.VISIBLE
+        if (hasTriggeredTopAd) return
         val rootGroup: ViewGroup? = activity.findViewById(android.R.id.content)
         if (rootGroup == null) return
 
@@ -76,10 +110,10 @@ class AdManager(private val activity: Activity) {
             initMobileAdsSdk()
             return
         }
-        createAndLoadTopBanner()
+        createAndLoadTopBanner(initiallyVisible = true)
     }
 
-    private fun createAndLoadTopBanner() {
+    private fun createAndLoadTopBanner(initiallyVisible: Boolean = isLoadingFinished) {
         if (isDestroyed || activity.isFinishing) return
         val rootGroup: ViewGroup? = activity.findViewById(android.R.id.content)
         if (rootGroup == null) {
@@ -91,6 +125,7 @@ class AdManager(private val activity: Activity) {
             val adView = AdView(activity).apply {
                 setAdSize(AdSize.BANNER)
                 adUnitId = TEST_BANNER_AD_UNIT_ID
+                visibility = if (isLoadingFinished && initiallyVisible) View.VISIBLE else View.GONE
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -100,8 +135,8 @@ class AdManager(private val activity: Activity) {
                 }
                 adListener = object : AdListener() {
                     override fun onAdLoaded() {
-                        if (!isDestroyed && !activity.isFinishing) {
-                            visibility = android.view.View.VISIBLE
+                        if (!isDestroyed && !activity.isFinishing && isLoadingFinished) {
+                            visibility = View.VISIBLE
                         }
                     }
 
@@ -243,6 +278,7 @@ class AdManager(private val activity: Activity) {
     fun onDestroy() {
         isDestroyed = true
         pendingTopBannerRequest = false
+        pendingBannerShowAfterLoading = false
         pendingRewardedPreload = false
         handler.removeCallbacksAndMessages(null)
         try {
