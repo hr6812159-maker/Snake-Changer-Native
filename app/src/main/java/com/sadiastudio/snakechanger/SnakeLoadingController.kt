@@ -59,6 +59,8 @@ class SnakeLoadingController(
         private val snakePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val spotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val diamondPath = Path()
+        private val viperHeadPath = Path()
 
         private val snakeC1 = Color.parseColor("#a16207")
         private val snakeC2 = Color.parseColor("#eab308")
@@ -93,14 +95,13 @@ class SnakeLoadingController(
         }
 
         private fun drawDiamondSpot(canvas: Canvas, x: Float, y: Float, rx: Float, ry: Float) {
-            val path = Path().apply {
-                moveTo(x, y - ry)
-                lineTo(x + rx, y)
-                lineTo(x, y + ry)
-                lineTo(x - rx, y)
-                close()
-            }
-            canvas.drawPath(path, spotPaint)
+            diamondPath.reset()
+            diamondPath.moveTo(x, y - ry)
+            diamondPath.lineTo(x + rx, y)
+            diamondPath.lineTo(x, y + ry)
+            diamondPath.lineTo(x - rx, y)
+            diamondPath.close()
+            canvas.drawPath(diamondPath, spotPaint)
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -116,7 +117,7 @@ class SnakeLoadingController(
 
             val cx = w * 0.5f
 
-            val titleDrop = easeOutCubic((elapsedSec / 1.4f).coerceIn(0f, 1f))
+            val titleDrop = easeOutCubic((elapsedSec / 1.0f).coerceIn(0f, 1f))
             val titleAlpha = (titleDrop * 255f).toInt().coerceIn(0, 255)
             val targetTitleY = h * 0.16f
             val currentTitleY = -dpf(45f) + (targetTitleY - (-dpf(45f))) * titleDrop
@@ -125,16 +126,16 @@ class SnakeLoadingController(
             titlePaint.textSize = dpf(19f)
             canvas.drawText("SNAKE CHANGER SGS", cx, currentTitleY, titlePaint)
 
-            val subDrop = easeOutCubic(((elapsedSec - 0.35f) / 1.4f).coerceIn(0f, 1f))
+            val subDrop = easeOutCubic(((elapsedSec - 0.25f) / 1.0f).coerceIn(0f, 1f))
             val subAlpha = (subDrop * 250f).toInt().coerceIn(0, 250)
             val targetSubY = targetTitleY + dpf(22f)
             val currentSubY = -dpf(25f) + (targetSubY - (-dpf(25f))) * subDrop
 
             subPaint.color = Color.argb(subAlpha, 255, 235, 59)
             subPaint.textSize = dpf(12.5f)
-            canvas.drawText("By SATHIYA STUDIO", cx, currentSubY, subPaint)
+            canvas.drawText("By SADIA STUDIO", cx, currentSubY, subPaint)
 
-            val logoDrop = easeOutCubic(((elapsedSec - 0.7f) / 1.6f).coerceIn(0f, 1f))
+            val logoDrop = easeOutCubic(((elapsedSec - 0.5f) / 1.15f).coerceIn(0f, 1f))
             val logoAlpha = (logoDrop * 255f).toInt().coerceIn(0, 255)
             val logoCenterY = h * 0.36f
             val currentLogoY = (logoCenterY - dpf(55f)) + dpf(55f) * logoDrop
@@ -189,11 +190,11 @@ class SnakeLoadingController(
             canvas.restore()
 
             val textAreaY = h * 0.54f
-            val slotDuration = 10f / showcaseMessages.size
+            val slotDuration = 7f / showcaseMessages.size
             val slotIndex = (elapsedSec / slotDuration).toInt().coerceIn(0, showcaseMessages.lastIndex)
-            val localPos = (elapsedSec % slotDuration) / slotDuration
+            val localPos = ((elapsedSec % slotDuration) / slotDuration).coerceIn(0f, 1f)
             val msgAlpha = smoothPulseAlpha(localPos)
-            val floatOffsetY = (1f - localPos.coerceIn(0f, 0.35f) / 0.35f) * dpf(10f)
+            val floatOffsetY = (1f - easeOutCubic((localPos / 0.25f).coerceIn(0f, 1f))) * dpf(6f)
             val (msgText, msgCol) = showcaseMessages[slotIndex]
 
             val pillW = minOf(w - dpf(36f), dpf(315f))
@@ -240,7 +241,7 @@ class SnakeLoadingController(
 
             val midSpawnY = h * 0.45f
             val barAttachY = barTop - dpf(5f)
-            val descendProgress = easeOutCubic((elapsedSec / 1.8f).coerceIn(0f, 1f))
+            val descendProgress = easeOutCubic((elapsedSec / 1.3f).coerceIn(0f, 1f))
             val baseSnakeY = midSpawnY + (barAttachY - midSpawnY) * descendProgress
 
             val runStartX = barLeft
@@ -286,13 +287,13 @@ class SnakeLoadingController(
 
             val headW = dpf(9.5f) * (1f - mergeFactor * 0.35f)
             val headH = dpf(7.5f) * (1f - mergeFactor * 0.35f)
-            val viperHeadPath = Path().apply {
-                moveTo(finalHeadX + headW, finalHeadY)
-                lineTo(finalHeadX - headW * 0.45f, finalHeadY - headH)
-                lineTo(finalHeadX - headW * 0.8f, finalHeadY)
-                lineTo(finalHeadX - headW * 0.45f, finalHeadY + headH)
-                close()
-            }
+            viperHeadPath.reset()
+            viperHeadPath.moveTo(finalHeadX + headW, finalHeadY)
+            viperHeadPath.lineTo(finalHeadX - headW * 0.45f, finalHeadY - headH)
+            viperHeadPath.lineTo(finalHeadX - headW * 0.8f, finalHeadY)
+            viperHeadPath.lineTo(finalHeadX - headW * 0.45f, finalHeadY + headH)
+            viperHeadPath.close()
+
             snakePaint.style = Paint.Style.FILL
             snakePaint.color = snakeC2
             canvas.drawPath(viperHeadPath, snakePaint)
@@ -305,7 +306,7 @@ class SnakeLoadingController(
 
             subPaint.color = Color.argb(220, 195, 175, 130)
             subPaint.textSize = dpf(10f)
-            canvas.drawText("Developer: HABIBUR RAHMAN", cx, h - dpf(24f), subPaint)
+            canvas.drawText("Developer: HR", cx, h - dpf(24f), subPaint)
         }
     }
 
@@ -436,12 +437,12 @@ class SnakeLoadingController(
         startRattleSound()
 
         loadingAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 10000L
+            duration = 7000L
             interpolator = LinearInterpolator()
             addUpdateListener { anim ->
                 if (loadingFinished) return@addUpdateListener
                 val frac = anim.animatedValue as Float
-                canvasView?.elapsedSec = frac * 10f
+                canvasView?.elapsedSec = frac * 7f
                 canvasView?.progressPct = frac * 100f
                 canvasView?.invalidate()
             }
