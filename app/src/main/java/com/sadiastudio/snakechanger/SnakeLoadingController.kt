@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -16,6 +17,7 @@ import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import java.util.Random
+import kotlin.math.exp
 import kotlin.math.sin
 
 class SnakeLoadingController(
@@ -25,7 +27,6 @@ class SnakeLoadingController(
     private var loadingAnimator: ValueAnimator? = null
     private var loadingFinished = false
 
-    // --- Rattle Sound (Procedural AudioTrack, No External MP3) ---
     private var rattleTrack: AudioTrack? = null
     private var rattleThread: Thread? = null
     @Volatile
@@ -44,8 +45,9 @@ class SnakeLoadingController(
         }
         private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
         }
-        private val midPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -55,33 +57,50 @@ class SnakeLoadingController(
         }
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val snakePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val spotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        private val dotColors = intArrayOf(
-            Color.parseColor("#00ff88"),
-            Color.CYAN,
-            Color.parseColor("#ff3366"),
-            Color.parseColor("#ffeb3b"),
-            Color.parseColor("#ff9900")
-        )
-        private val sevenDeadlySnakes = listOf(
-            "KING COBRA",
-            "BLACK MAMBA",
-            "GABOON VIPER",
-            "BUSHMASTER",
-            "MOJAVE RATTLER",
-            "HORNED VIPER",
-            "COPPERHEAD"
+        private val snakeC1 = Color.parseColor("#a16207")
+        private val snakeC2 = Color.parseColor("#eab308")
+        private val snakeSpot = Color.parseColor("#422006")
+        private val snakeEye = Color.parseColor("#fde047")
+        private val bgTopColor = Color.parseColor("#291d0c")
+        private val bgBottomColor = Color.parseColor("#140e05")
+
+        private val showcaseMessages = listOf(
+            "RATTLESNAKE • BUZZING RATTLE & DIAMOND SCALES" to snakeC2,
+            "15 CLASSIC LEVELS • NEON ARCADE" to Color.parseColor("#00ff88"),
+            "30 REAL SNAKE SPECIES • WILD WORLD" to Color.parseColor("#00e5ff"),
+            "KING COBRA & BLACK MAMBA" to Color.parseColor("#ffeb3b"),
+            "GABOON VIPER & BUSHMASTER" to Color.parseColor("#ff9900"),
+            "SPIN WHEEL & CUSTOM SNAKE SHOP" to Color.parseColor("#ffd700")
         )
 
         private fun dpf(v: Float): Float = v * resources.displayMetrics.density
 
-        private fun fadeAlpha(elapsed: Float, start: Float, end: Float, fadeSec: Float = 0.2f): Int {
+        private fun smoothPulseAlpha(localProgress: Float): Int {
             val a = when {
-                elapsed < start + fadeSec -> (elapsed - start) / fadeSec
-                elapsed > end - fadeSec -> (end - elapsed) / fadeSec
+                localProgress < 0.25f -> localProgress / 0.25f
+                localProgress > 0.75f -> (1f - localProgress) / 0.25f
                 else -> 1f
             }
             return (a.coerceIn(0f, 1f) * 255f).toInt()
+        }
+
+        private fun easeOutCubic(x: Float): Float {
+            val c = x.coerceIn(0f, 1f)
+            return 1f - (1f - c) * (1f - c) * (1f - c)
+        }
+
+        private fun drawDiamondSpot(canvas: Canvas, x: Float, y: Float, rx: Float, ry: Float) {
+            val path = Path().apply {
+                moveTo(x, y - ry)
+                lineTo(x + rx, y)
+                lineTo(x, y + ry)
+                lineTo(x - rx, y)
+                close()
+            }
+            canvas.drawPath(path, spotPaint)
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -90,188 +109,203 @@ class SnakeLoadingController(
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
 
-            bgPaint.color = Color.BLACK
+            bgPaint.color = bgBottomColor
             canvas.drawRect(0f, 0f, w, h, bgPaint)
-            if (elapsedSec < 1f) return
+            bgPaint.color = bgTopColor
+            canvas.drawRect(0f, 0f, w, h * 0.45f, bgPaint)
 
             val cx = w * 0.5f
-            val topAlpha = ((elapsedSec - 1f).coerceIn(0f, 1f) * 255f).toInt()
 
-            // TOP HEADER
-            titlePaint.color = Color.argb(topAlpha, 0, 255, 255)
-            titlePaint.textSize = dpf(12f)
-            canvas.drawText("SNAKE CHANGER SGS", cx, dpf(42f), titlePaint)
+            val titleDrop = easeOutCubic((elapsedSec / 1.4f).coerceIn(0f, 1f))
+            val titleAlpha = (titleDrop * 255f).toInt().coerceIn(0, 255)
+            val targetTitleY = h * 0.16f
+            val currentTitleY = -dpf(45f) + (targetTitleY - (-dpf(45f))) * titleDrop
 
-            subPaint.color = Color.argb(topAlpha, 160, 175, 195)
-            subPaint.textSize = dpf(9.5f)
-            canvas.drawText("By SATHIYA STUDIO", cx, dpf(57f), subPaint)
+            titlePaint.color = Color.argb(titleAlpha, 0, 255, 255)
+            titlePaint.textSize = dpf(19f)
+            canvas.drawText("SNAKE CHANGER SGS", cx, currentTitleY, titlePaint)
 
-            val centerY = h * 0.36f
+            val subDrop = easeOutCubic(((elapsedSec - 0.35f) / 1.4f).coerceIn(0f, 1f))
+            val subAlpha = (subDrop * 250f).toInt().coerceIn(0, 250)
+            val targetSubY = targetTitleY + dpf(22f)
+            val currentSubY = -dpf(25f) + (targetSubY - (-dpf(25f))) * subDrop
 
-            // 2-3s CLASSIC SNAKE
-            if (elapsedSec >= 2f && elapsedSec < 3f) {
-                val alpha = fadeAlpha(elapsedSec, 2f, 3f)
-                midPaint.color = Color.argb(alpha, 0, 255, 136)
-                midPaint.textSize = dpf(18f)
-                canvas.drawText("CLASSIC SNAKE", cx, centerY - dpf(16f), midPaint)
+            subPaint.color = Color.argb(subAlpha, 255, 235, 59)
+            subPaint.textSize = dpf(12.5f)
+            canvas.drawText("By SATHIYA STUDIO", cx, currentSubY, subPaint)
 
-                val colorIdx = ((elapsedSec - 2f) * 10f).toInt() % dotColors.size
-                for (i in -2..2) {
-                    val dx = cx + i * dpf(18f)
-                    val dy = centerY + dpf(12f) + sin((elapsedSec * 12f + i).toDouble()).toFloat() * dpf(5f)
-                    snakePaint.color = dotColors[(colorIdx + i + dotColors.size) % dotColors.size]
-                    snakePaint.alpha = alpha
-                    canvas.drawCircle(dx, dy, if (i == 2) dpf(6.5f) else dpf(5f), snakePaint)
-                }
-                snakePaint.alpha = 255
-            }
-            // 3-5s REAL SNAKE WORLD
-            else if (elapsedSec >= 3f && elapsedSec < 5f) {
-                val alpha = fadeAlpha(elapsedSec, 3f, 5f)
-                midPaint.color = Color.argb(alpha, 0, 229, 255)
-                midPaint.textSize = dpf(17f)
-                canvas.drawText("REAL SNAKE WORLD", cx, centerY - dpf(10f), midPaint)
-            }
-            // 5-7s GOLDEN SGS LOGO
-            else if (elapsedSec >= 5f) {
-                val logoBoxSize = dpf(74f)
-                val logoLeft = cx - logoBoxSize * 0.5f
-                val logoTop = centerY - logoBoxSize * 0.5f - dpf(8f)
+            val logoDrop = easeOutCubic(((elapsedSec - 0.7f) / 1.6f).coerceIn(0f, 1f))
+            val logoAlpha = (logoDrop * 255f).toInt().coerceIn(0, 255)
+            val logoCenterY = h * 0.36f
+            val currentLogoY = (logoCenterY - dpf(55f)) + dpf(55f) * logoDrop
+            val logoRadius = dpf(38f)
+            val boxSpinAngle = (elapsedSec * 125f) % 360f
+            val pulseScale = 0.96f + sin((elapsedSec * 3.5f).toDouble()).toFloat() * 0.04f
 
-                barPaint.style = Paint.Style.FILL
-                barPaint.color = Color.parseColor("#241904")
-                canvas.drawRoundRect(
-                    logoLeft,
-                    logoTop,
-                    logoLeft + logoBoxSize,
-                    logoTop + logoBoxSize,
-                    dpf(16f),
-                    dpf(16f),
-                    barPaint
-                )
+            canvas.save()
+            canvas.translate(cx, currentLogoY)
+            canvas.scale(pulseScale * (0.75f + 0.25f * logoDrop), pulseScale * (0.75f + 0.25f * logoDrop))
 
-                val pulse = 0.9f + sin((elapsedSec * 4f).toDouble()).toFloat() * 0.1f
-                barPaint.style = Paint.Style.STROKE
-                barPaint.strokeWidth = dpf(2.5f) * pulse
-                barPaint.color = Color.parseColor("#ffd700")
-                canvas.drawRoundRect(
-                    logoLeft,
-                    logoTop,
-                    logoLeft + logoBoxSize,
-                    logoTop + logoBoxSize,
-                    dpf(16f),
-                    dpf(16f),
-                    barPaint
-                )
+            barPaint.style = Paint.Style.FILL
+            barPaint.color = Color.argb((logoAlpha * 0.9f).toInt(), 31, 21, 3)
+            canvas.drawCircle(0f, 0f, logoRadius - dpf(6f), barPaint)
 
-                midPaint.color = Color.parseColor("#ffd700")
-                midPaint.textSize = dpf(20f)
-                canvas.drawText("SGS", cx, logoTop + logoBoxSize * 0.62f, midPaint)
-            }
+            canvas.save()
+            canvas.rotate(boxSpinAngle)
+            val halfBox = logoRadius * 0.92f
+            barPaint.style = Paint.Style.STROKE
+            barPaint.strokeWidth = dpf(3f)
+            barPaint.color = Color.argb(logoAlpha, 255, 215, 0)
+            canvas.drawRoundRect(-halfBox, -halfBox, halfBox, halfBox, dpf(10f), dpf(10f), barPaint)
 
-            // BOTTOM ROTATING TEXT
-            val cycleY = h * 0.63f
-            if (elapsedSec >= 2f && elapsedSec < 3f) {
-                val colors = listOf(
-                    "RED COLOR" to Color.parseColor("#ff3b5c"),
-                    "GREEN COLOR" to Color.parseColor("#22ff66"),
-                    "YELLOW COLOR" to Color.parseColor("#ffeb3b"),
-                    "BLUE COLOR" to Color.CYAN
-                )
-                val progress = (elapsedSec - 2f) * 2f
-                val idx = progress.toInt() % colors.size
-                val local = progress % 1f
-                val (label, col) = colors[idx]
-                val a = when {
-                    local < 0.2f -> (local / 0.2f * 255).toInt()
-                    local > 0.8f -> ((1f - local) / 0.2f * 255).toInt()
-                    else -> 255
-                }.coerceIn(0, 255)
-                cyclePaint.color = Color.argb(a, Color.red(col), Color.green(col), Color.blue(col))
-                cyclePaint.textSize = dpf(13f)
-                canvas.drawText(label, cx, cycleY, cyclePaint)
-            } else if (elapsedSec >= 3f && elapsedSec < 5f) {
-                val progress = ((elapsedSec - 3f) / 2f) * sevenDeadlySnakes.size
-                val idx = progress.toInt().coerceIn(0, sevenDeadlySnakes.lastIndex)
-                val local = progress % 1f
-                val a = when {
-                    local < 0.25f -> (local / 0.25f * 255).toInt()
-                    local > 0.75f -> ((1f - local) / 0.25f * 255).toInt()
-                    else -> 255
-                }.coerceIn(0, 255)
-                cyclePaint.color = Color.argb(a, 255, 235, 59)
-                cyclePaint.textSize = dpf(14f)
-                canvas.drawText(sevenDeadlySnakes[idx], cx, cycleY, cyclePaint)
-            } else if (elapsedSec >= 5f) {
-                val pulse = 0.75f + (sin((elapsedSec * 5f).toDouble()).toFloat() * 0.5f + 0.5f) * 0.25f
-                val a = (pulse * 255).toInt().coerceIn(140, 255)
-                cyclePaint.color = Color.argb(a, 255, 215, 0)
-                cyclePaint.textSize = dpf(13f)
-                canvas.drawText("GET READY", cx, cycleY, cyclePaint)
-            }
+            barPaint.strokeWidth = dpf(2.5f)
+            barPaint.color = Color.argb(logoAlpha, 0, 255, 255)
+            canvas.drawArc(
+                -halfBox - dpf(5f),
+                -halfBox - dpf(5f),
+                halfBox + dpf(5f),
+                halfBox + dpf(5f),
+                0f,
+                120f,
+                false,
+                barPaint
+            )
+            barPaint.color = Color.argb(logoAlpha, 0, 255, 136)
+            canvas.drawArc(
+                -halfBox - dpf(5f),
+                -halfBox - dpf(5f),
+                halfBox + dpf(5f),
+                halfBox + dpf(5f),
+                180f,
+                120f,
+                false,
+                barPaint
+            )
+            canvas.restore()
 
-            // PROGRESS BAR
-            val barW = minOf(w - dpf(48f), dpf(260f))
-            val barH = dpf(10f)
+            badgePaint.color = Color.argb(logoAlpha, 255, 215, 0)
+            badgePaint.textSize = dpf(19f)
+            canvas.drawText("SGS", 0f, dpf(6.5f), badgePaint)
+            canvas.restore()
+
+            val textAreaY = h * 0.54f
+            val slotDuration = 10f / showcaseMessages.size
+            val slotIndex = (elapsedSec / slotDuration).toInt().coerceIn(0, showcaseMessages.lastIndex)
+            val localPos = (elapsedSec % slotDuration) / slotDuration
+            val msgAlpha = smoothPulseAlpha(localPos)
+            val floatOffsetY = (1f - localPos.coerceIn(0f, 0.35f) / 0.35f) * dpf(10f)
+            val (msgText, msgCol) = showcaseMessages[slotIndex]
+
+            val pillW = minOf(w - dpf(36f), dpf(315f))
+            val pillH = dpf(28f)
+            barPaint.style = Paint.Style.FILL
+            barPaint.color = Color.argb((msgAlpha * 0.48f).toInt(), 24, 18, 8)
+            canvas.drawRoundRect(
+                cx - pillW * 0.5f,
+                textAreaY + floatOffsetY - pillH * 0.68f,
+                cx + pillW * 0.5f,
+                textAreaY + floatOffsetY + pillH * 0.32f,
+                dpf(12f),
+                dpf(12f),
+                barPaint
+            )
+
+            cyclePaint.color = Color.argb(
+                msgAlpha,
+                Color.red(msgCol),
+                Color.green(msgCol),
+                Color.blue(msgCol)
+            )
+            cyclePaint.textSize = dpf(11.5f)
+            canvas.drawText(msgText, cx, textAreaY + floatOffsetY, cyclePaint)
+
+            val barW = minOf(w - dpf(48f), dpf(270f))
+            val barH = dpf(11f)
             val barLeft = (w - barW) * 0.5f
-            val barTop = cycleY + dpf(26f)
+            val barTop = h * 0.72f
             val pct = (progressPct / 100f).coerceIn(0f, 1f)
 
             subPaint.color = Color.WHITE
-            subPaint.textSize = dpf(10f)
-            canvas.drawText("Starting... ${progressPct.toInt()}%", cx, barTop - dpf(8f), subPaint)
+            subPaint.textSize = dpf(11f)
+            canvas.drawText("Loading Game... ${progressPct.toInt()}%", cx, barTop - dpf(14f), subPaint)
 
             barPaint.style = Paint.Style.FILL
-            barPaint.color = Color.parseColor("#1c2230")
-            canvas.drawRoundRect(barLeft, barTop, barLeft + barW, barTop + barH, dpf(5f), dpf(5f), barPaint)
+            barPaint.color = Color.parseColor("#1c1509")
+            canvas.drawRoundRect(barLeft, barTop, barLeft + barW, barTop + barH, dpf(6f), dpf(6f), barPaint)
+
             if (pct > 0.01f) {
                 barPaint.color = Color.parseColor("#00ff88")
-                canvas.drawRoundRect(barLeft, barTop, barLeft + barW * pct, barTop + barH, dpf(5f), dpf(5f), barPaint)
+                canvas.drawRoundRect(barLeft, barTop, barLeft + barW * pct, barTop + barH, dpf(6f), dpf(6f), barPaint)
             }
 
-            // FLYING RATTLESNAKE
-            val logoTargetX = cx + dpf(28f)
-            val logoTargetY = centerY - dpf(8f)
-            val barRunX = barLeft + barW * pct
-            val barRunY = barTop - dpf(8f)
-            val blendToLogo = ((pct - 0.82f) / 0.18f).coerceIn(0f, 1f)
-            val liftArc = if (pct in 0.25f..0.85f) {
-                sin(((pct - 0.25f) / 0.60f) * Math.PI).toFloat() * dpf(26f)
-            } else {
-                0f
-            }
+            val midSpawnY = h * 0.45f
+            val barAttachY = barTop - dpf(5f)
+            val descendProgress = easeOutCubic((elapsedSec / 1.8f).coerceIn(0f, 1f))
+            val baseSnakeY = midSpawnY + (barAttachY - midSpawnY) * descendProgress
 
-            val snakeX = barRunX * (1f - blendToLogo) + logoTargetX * blendToLogo
-            val snakeY = (barRunY - liftArc) * (1f - blendToLogo) + logoTargetY * blendToLogo
+            val runStartX = barLeft
+            val runEndX = barLeft + barW
+            val alongBarX = runStartX + (runEndX - runStartX) * pct
+            val initialX = cx * (1f - descendProgress) + alongBarX * descendProgress
+            val currentSnakeY = baseSnakeY + sin((pct * 18.0)).toFloat() * dpf(4.5f) * descendProgress
 
-            for (t in 1..6) {
-                val tPct = (pct - t * 0.022f).coerceIn(0f, 1f)
-                val tLift = if (tPct in 0.25f..0.85f) {
-                    sin(((tPct - 0.25f) / 0.60f) * Math.PI).toFloat() * dpf(26f)
-                } else {
-                    0f
+            val mergeFactor = ((pct - 0.84f) / 0.16f).coerceIn(0f, 1f)
+            val finalHeadX = initialX * (1f - mergeFactor) + cx * mergeFactor
+            val finalHeadY = currentSnakeY * (1f - mergeFactor) + currentLogoY * mergeFactor
+
+            val bodyRadius = dpf(6.8f) * (1f - mergeFactor * 0.35f)
+            val segments = 15
+            spotPaint.style = Paint.Style.FILL
+            spotPaint.color = snakeSpot
+
+            for (s in segments downTo 1) {
+                val fracBack = s.toFloat() / segments.toFloat()
+                val segDist = fracBack * dpf(48f) * (1f - mergeFactor * 0.65f)
+                val wave = sin((elapsedSec * 15.0) - s * 0.65).toFloat() * dpf(5.5f) * (1f - mergeFactor * 0.7f)
+                val sx = finalHeadX - segDist
+                val sy = finalHeadY + wave
+
+                val isRattleSegment = s >= segments - 2
+                val radius = when {
+                    isRattleSegment -> dpf(3.4f) * (1f - mergeFactor * 0.35f)
+                    else -> bodyRadius * (1f - fracBack * 0.35f)
                 }
-                val shake = sin((elapsedSec * 40f + t * 1.5).toDouble()).toFloat() * dpf(1.2f)
-                val tx = (barLeft + barW * tPct) * (1f - blendToLogo) + (logoTargetX - t * dpf(4f)) * blendToLogo
-                val ty = (barTop - dpf(8f) - tLift + shake) * (1f - blendToLogo) +
-                    (logoTargetY + t * dpf(2f) + shake * 0.5f) * blendToLogo
-                snakePaint.color = if (t % 2 == 0) {
-                    Color.parseColor("#eab308")
-                } else {
-                    Color.parseColor("#a16207")
+
+                snakePaint.style = Paint.Style.FILL
+                snakePaint.color = when {
+                    isRattleSegment -> snakeC2
+                    s % 2 == 0 -> snakeC2
+                    else -> snakeC1
                 }
-                canvas.drawCircle(tx, ty, maxOf(dpf(1.8f), dpf(5f) - t * dpf(0.6f)), snakePaint)
+                canvas.drawCircle(sx, sy, radius, snakePaint)
+
+                if (!isRattleSegment && s % 2 == 1) {
+                    drawDiamondSpot(canvas, sx, sy, radius * 0.65f, radius * 0.55f)
+                }
             }
 
-            snakePaint.color = Color.parseColor("#eab308")
-            canvas.drawCircle(snakeX, snakeY, dpf(6f), snakePaint)
-            snakePaint.color = Color.parseColor("#422006")
-            canvas.drawCircle(snakeX + dpf(2f), snakeY - dpf(1.5f), dpf(1.2f), snakePaint)
+            val headW = dpf(9.5f) * (1f - mergeFactor * 0.35f)
+            val headH = dpf(7.5f) * (1f - mergeFactor * 0.35f)
+            val viperHeadPath = Path().apply {
+                moveTo(finalHeadX + headW, finalHeadY)
+                lineTo(finalHeadX - headW * 0.45f, finalHeadY - headH)
+                lineTo(finalHeadX - headW * 0.8f, finalHeadY)
+                lineTo(finalHeadX - headW * 0.45f, finalHeadY + headH)
+                close()
+            }
+            snakePaint.style = Paint.Style.FILL
+            snakePaint.color = snakeC2
+            canvas.drawPath(viperHeadPath, snakePaint)
 
-            // BOTTOM CREDIT
-            subPaint.color = Color.argb(topAlpha, 130, 145, 165)
-            subPaint.textSize = dpf(9f)
-            canvas.drawText("Developer: HABIBUR RAHMAN", cx, h - dpf(22f), subPaint)
+            drawDiamondSpot(canvas, finalHeadX - headW * 0.1f, finalHeadY, headW * 0.32f, headH * 0.35f)
+
+            eyePaint.color = snakeEye
+            canvas.drawCircle(finalHeadX + headW * 0.12f, finalHeadY - headH * 0.42f, dpf(1.7f), eyePaint)
+            canvas.drawCircle(finalHeadX + headW * 0.12f, finalHeadY + headH * 0.42f, dpf(1.7f), eyePaint)
+
+            subPaint.color = Color.argb(220, 195, 175, 130)
+            subPaint.textSize = dpf(10f)
+            canvas.drawText("Developer: HABIBUR RAHMAN", cx, h - dpf(24f), subPaint)
         }
     }
 
@@ -281,7 +315,7 @@ class SnakeLoadingController(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.parseColor("#140e05"))
             visibility = View.VISIBLE
             isClickable = true
             isFocusable = true
@@ -291,6 +325,8 @@ class SnakeLoadingController(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+            elapsedSec = 0f
+            progressPct = 0f
         })
         return overlay
     }
@@ -320,7 +356,7 @@ class SnakeLoadingController(
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
                 )
-                .setBufferSizeInBytes(maxOf(minBuffer, 2048))
+                .setBufferSizeInBytes(maxOf(minBuffer, 4096))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
 
@@ -331,17 +367,25 @@ class SnakeLoadingController(
             rattleThread = Thread {
                 val buffer = ShortArray(512)
                 val rnd = Random()
-                var tick = 0
+                val clickRateHz = 44.0
+                val periodSec = 1.0 / clickRateHz
+                var sampleIndex = 0L
+
                 while (rattlePlaying) {
-                    tick++
-                    val burstActive = (tick % 6) < 4
                     for (i in buffer.indices) {
-                        buffer[i] = if (burstActive) {
-                            ((rnd.nextFloat() * 2f - 1f) * 6500f).toInt().toShort()
-                        } else {
-                            0
-                        }
+                        val t = (sampleIndex + i).toDouble() / sampleRate
+                        val phase = (t % periodSec) / periodSec
+                        val clickEnv = if (phase < 0.35) exp(-18.0 * (phase / 0.35)) else 0.0
+                        val bandNoise = rnd.nextDouble() * 2.0 - 1.0
+                        val shellHarmonic = sin(2.0 * Math.PI * 4100.0 * t) * 0.35 +
+                            sin(2.0 * Math.PI * 6200.0 * t) * 0.20
+                        val sample = (bandNoise * 0.65 + shellHarmonic) * clickEnv
+                        buffer[i] = (sample * 14000.0)
+                            .coerceIn(-32767.0, 32767.0)
+                            .toInt()
+                            .toShort()
                     }
+                    sampleIndex += buffer.size
                     try {
                         if (!rattlePlaying) break
                         track.write(buffer, 0, buffer.size)
@@ -386,15 +430,18 @@ class SnakeLoadingController(
         loadingFinished = false
         loadingAnimator?.cancel()
         val canvasView = view.getChildAt(0) as? LoadingCanvasView
+        canvasView?.elapsedSec = 0f
+        canvasView?.progressPct = 0f
+        canvasView?.invalidate()
         startRattleSound()
 
         loadingAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 7000L
+            duration = 10000L
             interpolator = LinearInterpolator()
             addUpdateListener { anim ->
                 if (loadingFinished) return@addUpdateListener
                 val frac = anim.animatedValue as Float
-                canvasView?.elapsedSec = frac * 7f
+                canvasView?.elapsedSec = frac * 10f
                 canvasView?.progressPct = frac * 100f
                 canvasView?.invalidate()
             }
@@ -414,7 +461,7 @@ class SnakeLoadingController(
         loadingAnimator?.cancel()
         view.animate()
             .alpha(0f)
-            .setDuration(200L)
+            .setDuration(250L)
             .withEndAction {
                 view.visibility = View.GONE
                 view.alpha = 1f
