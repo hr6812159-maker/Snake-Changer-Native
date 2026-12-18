@@ -36,7 +36,13 @@ class MenuController(
         }
     }
 
-    private fun sectionDivider(): View {
+    private fun themeColors(themeId: String): Pair<String, String> = when (themeId) {
+        "midnight" -> "#0b192c" to "#060e1a"
+        "slate" -> "#1f2a44" to "#111829"
+        else -> "#121826" to "#0b0f18"
+    }
+
+    private fun sectionDivider(bgHex: String): View {
         return View(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -45,7 +51,7 @@ class MenuController(
                 topMargin = dp(4)
                 bottomMargin = dp(4)
             }
-            setBackgroundColor(Color.parseColor("#0b0f18"))
+            setBackgroundColor(Color.parseColor(bgHex))
         }
     }
 
@@ -158,8 +164,10 @@ class MenuController(
     fun buildLeftMenuDrawer(
         coins: Int,
         activeModeLabel: String,
+        themeId: String = "dark",
         onClose: () -> Unit
     ): View {
+        val (surfaceHex, dividerHex) = themeColors(themeId)
         val logoBadge = SgsLogoBadgeView(context).apply {
             layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
                 rightMargin = dp(10)
@@ -170,7 +178,7 @@ class MenuController(
         return LinearLayout(context).apply {
             layoutParams = ViewGroup.LayoutParams(dp(256), ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
-            background = flatSurface("#121826", 16f)
+            background = flatSurface(surfaceHex, 16f)
             setPadding(0, dp(8), 0, dp(10))
 
             val header = LinearLayout(context).apply {
@@ -212,7 +220,7 @@ class MenuController(
             header.addView(brandCol)
             addView(header)
 
-            addView(sectionDivider())
+            addView(sectionDivider(dividerHex))
             addView(sectionLabel("Play modes"))
 
             addView(buildNavRow(
@@ -233,7 +241,7 @@ class MenuController(
                 }
             ))
 
-            addView(sectionDivider())
+            addView(sectionDivider(dividerHex))
             addView(sectionLabel("Store & rewards"))
 
             addView(buildNavRow(
@@ -254,7 +262,7 @@ class MenuController(
                 }
             ))
 
-            addView(sectionDivider())
+            addView(sectionDivider(dividerHex))
 
             addView(buildNavRow(
                 title = "Exit Game",
@@ -271,12 +279,14 @@ class MenuController(
     fun buildRightMenuDrawer(
         soundOn: Boolean,
         isPaused: Boolean,
+        themeId: String = "dark",
         onClose: () -> Unit
     ): View {
+        val (surfaceHex, dividerHex) = themeColors(themeId)
         return LinearLayout(context).apply {
             layoutParams = ViewGroup.LayoutParams(dp(244), ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
-            background = flatSurface("#121826", 16f)
+            background = flatSurface(surfaceHex, 16f)
             setPadding(0, dp(8), 0, dp(10))
 
             val header = LinearLayout(context).apply {
@@ -304,7 +314,7 @@ class MenuController(
             })
             addView(header)
 
-            addView(sectionDivider())
+            addView(sectionDivider(dividerHex))
             addView(sectionLabel("Game controls"))
 
             addView(buildNavRow(
