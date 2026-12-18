@@ -46,7 +46,6 @@ object GameData {
     const val STUDIO = "Sadia Studio"
     const val DEVELOPER = "HR"
     const val RATE_US_URL = "https://sadia-studio.itch.io/snake-changer/rate"
-    const val START_IO_APP_ID = "209186654"
 
     const val START_COINS = 500
     const val FOOD_EARN = 50
