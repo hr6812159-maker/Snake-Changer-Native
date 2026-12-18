@@ -21,6 +21,8 @@ class SettingsController(
     private val onToggleSound: () -> Unit,
     private val onToggleVibration: () -> Unit,
     private val onToggleTrail: () -> Unit,
+    private val onToggleBatterySaver: () -> Unit = {},
+    private val onToggleDarkMode: () -> Unit = {},
     private val onRateUsClick: () -> Unit,
     private val onRequestSecureReset: () -> Unit
 ) {
@@ -183,19 +185,22 @@ class SettingsController(
         rateBonusCoins: Int,
         soundOn: Boolean,
         vibOn: Boolean,
-        trailOn: Boolean
+        trailOn: Boolean,
+        batterySaverOn: Boolean = false,
+        darkModeOn: Boolean = true
     ): View {
+        val bgHex = if (darkModeOn) "#121826" else "#1f2a44"
         val root = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             orientation = LinearLayout.VERTICAL
-            background = flatSurface("#121826", 14f)
+            background = flatSurface(bgHex, 14f)
             setPadding(0, dp(4), 0, dp(12))
         }
 
-        val headerGear = GearWheelView(context, "#38bdf8", "#121826").apply {
+        val headerGear = GearWheelView(context, "#38bdf8", bgHex).apply {
             layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
                 rightMargin = dp(12)
             }
@@ -256,6 +261,22 @@ class SettingsController(
             subtitle = "Show smooth motion trail behind the snake",
             checked = trailOn,
             onClick = onToggleTrail
+        ))
+        root.addView(hairlineDivider())
+
+        root.addView(buildToggleRow(
+            title = "Battery saver",
+            subtitle = "Reduce frame rate and effects to save battery",
+            checked = batterySaverOn,
+            onClick = onToggleBatterySaver
+        ))
+        root.addView(hairlineDivider())
+
+        root.addView(buildToggleRow(
+            title = "Dark mode",
+            subtitle = "Use deeper dark theme across panels and game",
+            checked = darkModeOn,
+            onClick = onToggleDarkMode
         ))
 
         root.addView(sectionDivider())
