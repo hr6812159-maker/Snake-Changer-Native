@@ -79,6 +79,7 @@ class RealSnakeModeView @JvmOverloads constructor(
     private var soundOn = true
     private var vibOn = true
     private var trailOn = true
+    private var batterySaverOn = false
     private var trailPoints: MutableList<PointF> = mutableListOf()
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -91,13 +92,15 @@ class RealSnakeModeView @JvmOverloads constructor(
     var onGameOver: ((finalScore: Int, speciesNo: Int) -> Unit)? = null
     var onLevelCompleted: ((speciesNo: Int, speciesName: String, unlockedNextIndex: Int?) -> Unit)? = null
 
+    private fun frameDelayMs(): Long = if (batterySaverOn) 28L else 16L
+
     private val loopRunnable = object : Runnable {
         override fun run() {
             if (isRunning && !paused && !waiting && !isGameOver && !levelCompleted) {
                 stepFrame()
                 invalidate()
                 if (isRunning && !paused && !waiting && !isGameOver && !levelCompleted) {
-                    handler.postDelayed(this, 16L)
+                    handler.postDelayed(this, frameDelayMs())
                 }
             }
         }
@@ -119,10 +122,16 @@ class RealSnakeModeView @JvmOverloads constructor(
         return sp.speed + (eatenCount * 0.03f)
     }
 
-    fun configureSettings(sound: Boolean, vib: Boolean, trailEnabled: Boolean) {
+    fun configureSettings(
+        sound: Boolean,
+        vib: Boolean,
+        trailEnabled: Boolean,
+        batterySaver: Boolean = false
+    ) {
         soundOn = sound
         vibOn = vib
-        trailOn = trailEnabled
+        batterySaverOn = batterySaver
+        trailOn = trailEnabled && !batterySaverOn
         if (!trailOn) {
             trailPoints.clear()
         }
@@ -144,7 +153,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             levelCompleted = false
             isRunning = true
             playSpeciesEventSound("start")
-            handler.postDelayed(loopRunnable, 16L)
+            handler.postDelayed(loopRunnable, frameDelayMs())
         }
         notifyHud()
         invalidate()
@@ -189,7 +198,7 @@ class RealSnakeModeView @JvmOverloads constructor(
         handler.removeCallbacks(loopRunnable)
         playSpeciesEventSound("resume")
         notifyHud()
-        handler.postDelayed(loopRunnable, 16L)
+        handler.postDelayed(loopRunnable, frameDelayMs())
         invalidate()
     }
 
@@ -289,7 +298,8 @@ class RealSnakeModeView @JvmOverloads constructor(
 
         if (trailOn) {
             trailPoints.add(0, PointF(nextX, nextY))
-            while (trailPoints.size > 14) {
+            val maxTrail = if (batterySaverOn) 6 else 14
+            while (trailPoints.size > maxTrail) {
                 trailPoints.removeAt(trailPoints.lastIndex)
             }
         }
@@ -307,7 +317,7 @@ class RealSnakeModeView @JvmOverloads constructor(
         }
 
         path.add(0, PointF(nextX, nextY))
-        val maxPathPts = max(120, snakeLen * 10)
+        val maxPathPts = minOf(2400, max(220, snakeLen * 10))
         while (path.size > maxPathPts) {
             path.removeAt(path.lastIndex)
         }
@@ -319,7 +329,7 @@ class RealSnakeModeView @JvmOverloads constructor(
                 score += 1
                 eatenCount += 1
                 recordProgressIfHigher()
-                snakeLen += 2
+                snakeLen += 5
                 normalFoodCount = 0
                 specialFoodPos = null
                 playSpeciesEventSound("special")
@@ -335,7 +345,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             score += 1
             eatenCount += 1
             recordProgressIfHigher()
-            snakeLen += 1
+            snakeLen += 3
             normalFoodCount += 1
             if (normalFoodCount % 10 == 0) {
                 placeSpecialFood(w, h)
@@ -527,7 +537,6 @@ class RealSnakeModeView @JvmOverloads constructor(
         Thread {
             try {
                 val sampleRate = 22050
-                // Distinct pitch & timbre per species (1..30) and per event
                 val speciesSemitone = (idx % 12) * 1.15 + (idx / 12) * 3.5
                 val pitchMul = Math.pow(2.0, speciesSemitone / 12.0)
 
@@ -644,7 +653,7 @@ class RealSnakeModeView @JvmOverloads constructor(
     }
 
     private fun vibrate(ms: Long) {
-        if (!vibOn) return
+        if (!vibOn || batterySaverOn) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
