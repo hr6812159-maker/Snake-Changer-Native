@@ -41,6 +41,8 @@ class MainActivity : AppCompatActivity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private lateinit var adManager: AdManager
     private lateinit var drawerLayout: DrawerLayout
+    private lateinit var hostFrame: FrameLayout
+    private lateinit var mainColumn: LinearLayout
     private lateinit var gameView: GameView
     private lateinit var realSnakeModeView: RealSnakeModeView
     private lateinit var canvasFrame: FrameLayout
@@ -73,6 +75,8 @@ class MainActivity : AppCompatActivity() {
     private var soundOn: Boolean = true
     private var vibOn: Boolean = true
     private var trailOn: Boolean = true
+    private var batterySaverOn: Boolean = false
+    private var darkModeOn: Boolean = true
     private var playerId: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -132,14 +136,27 @@ class MainActivity : AppCompatActivity() {
                 vibOn = !vibOn
                 prefs.edit().putBoolean("vibOn", vibOn).apply()
                 gameView.configureSettings(soundOn, vibOn, trailOn)
-                realSnakeModeView.configureSettings(soundOn, vibOn, trailOn)
+                realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
                 openSettingsPanel(lastDrawerSource)
             },
             onToggleTrail = {
                 trailOn = !trailOn
                 prefs.edit().putBoolean("trailOn", trailOn).apply()
                 gameView.configureSettings(soundOn, vibOn, trailOn)
-                realSnakeModeView.configureSettings(soundOn, vibOn, trailOn)
+                realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
+                openSettingsPanel(lastDrawerSource)
+            },
+            onToggleBatterySaver = {
+                batterySaverOn = !batterySaverOn
+                prefs.edit().putBoolean("batterySaverOn", batterySaverOn).apply()
+                gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn)
+                realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
+                openSettingsPanel(lastDrawerSource)
+            },
+            onToggleDarkMode = {
+                darkModeOn = !darkModeOn
+                prefs.edit().putBoolean("darkModeOn", darkModeOn).apply()
+                applyThemeBackground()
                 openSettingsPanel(lastDrawerSource)
             },
             onRateUsClick = {
@@ -212,6 +229,14 @@ class MainActivity : AppCompatActivity() {
         soundOn = prefs.getBoolean("soundOn", true)
         vibOn = prefs.getBoolean("vibOn", true)
         trailOn = prefs.getBoolean("trailOn", true)
+        batterySaverOn = prefs.getBoolean("batterySaverOn", false)
+        darkModeOn = prefs.getBoolean("darkModeOn", true)
+    }
+
+    private fun applyThemeBackground() {
+        val bgHex = if (darkModeOn) "#080810" else "#141926"
+        if (::hostFrame.isInitialized) hostFrame.setBackgroundColor(Color.parseColor(bgHex))
+        if (::mainColumn.isInitialized) mainColumn.setBackgroundColor(Color.parseColor(bgHex))
     }
 
     private fun updateCoins(newValue: Int) {
@@ -255,7 +280,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateCanvasHeightForMode() {
-        val targetHeightDp = if (playMode == PlayMode.REAL_30) 244 else 164
+        val targetHeightDp = if (playMode == PlayMode.REAL_30) 294 else 164
         val lp = canvasFrame.layoutParams
         if (lp != null && lp.height != dp(targetHeightDp)) {
             lp.height = dp(targetHeightDp)
@@ -312,12 +337,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildRootLayout(): FrameLayout {
-        val hostFrame = FrameLayout(this).apply {
+        val bgHex = if (darkModeOn) "#080810" else "#141926"
+        hostFrame = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#080810"))
+            setBackgroundColor(Color.parseColor(bgHex))
         }
 
         drawerLayout = DrawerLayout(this).apply {
@@ -330,7 +356,7 @@ class MainActivity : AppCompatActivity() {
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
         }
 
-        val mainColumn = LinearLayout(this).apply {
+        mainColumn = LinearLayout(this).apply {
             layoutParams = DrawerLayout.LayoutParams(
                 DrawerLayout.LayoutParams.MATCH_PARENT,
                 DrawerLayout.LayoutParams.MATCH_PARENT
@@ -338,7 +364,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(12), dp(10), dp(12), dp(20))
-            setBackgroundColor(Color.parseColor("#080810"))
+            setBackgroundColor(Color.parseColor(bgHex))
         }
 
         val topSpaceAndNav = LinearLayout(this).apply {
@@ -602,7 +628,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 GravityCompat.START
-            ).apply { topMargin = dp(116) }
+            ).apply { topMargin = dp(110) }
             addView(drawerContent)
         }
     }
@@ -617,7 +643,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 GravityCompat.END
-            ).apply { topMargin = dp(116) }
+            ).apply { topMargin = dp(110) }
             addView(drawerContent)
         }
     }
@@ -668,6 +694,13 @@ class MainActivity : AppCompatActivity() {
     private fun openRealSnakesPanel(source: DrawerSource = DrawerSource.NONE) {
         pauseActiveMode()
         showPanel(title = "Real Snake World", source = source) { body ->
+            body.addView(TextView(this).apply {
+                text = "Fixed level themes & coins"
+                setTextColor(Color.parseColor("#94a3b8"))
+                textSize = 10f
+                setPadding(dp(4), 0, dp(4), dp(8))
+            })
+
             val modeSwitchCard = LinearLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(10)
@@ -898,7 +931,9 @@ class MainActivity : AppCompatActivity() {
                     rateBonusCoins = GameData.RATE_BONUS_COINS,
                     soundOn = soundOn,
                     vibOn = vibOn,
-                    trailOn = trailOn
+                    trailOn = trailOn,
+                    batterySaverOn = batterySaverOn,
+                    darkModeOn = darkModeOn
                 )
             )
         }
@@ -907,6 +942,13 @@ class MainActivity : AppCompatActivity() {
     private fun openLevelsPanel(source: DrawerSource = DrawerSource.NONE) {
         pauseActiveMode()
         showPanel(title = "Classic Snake", source = source) { body ->
+            body.addView(TextView(this).apply {
+                text = "Shop Unique custom styles work in Classic Snake"
+                setTextColor(Color.parseColor("#94a3b8"))
+                textSize = 10f
+                setPadding(dp(4), 0, dp(4), dp(8))
+            })
+
             for (lv in 1..15) {
                 val cfg = GameData.safeLevel(lv)
                 val fullModel = GameData.safeFull(cfg.full)
@@ -1011,6 +1053,13 @@ class MainActivity : AppCompatActivity() {
     private fun openShopPanel(activeTab: Int, source: DrawerSource = DrawerSource.NONE) {
         pauseActiveMode()
         showPanel(title = "Shop Unique", source = source) { body ->
+            body.addView(TextView(this).apply {
+                text = "Custom styles apply to Classic Snake (15 levels)"
+                setTextColor(Color.parseColor("#94a3b8"))
+                textSize = 10f
+                setPadding(dp(4), 0, dp(4), dp(8))
+            })
+
             val tabBar = HorizontalScrollView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(10)
@@ -1167,16 +1216,17 @@ class MainActivity : AppCompatActivity() {
         panelContainer.visibility = View.VISIBLE
         panelContainer.setBackgroundColor(Color.TRANSPARENT)
 
+        val panelBgHex = if (darkModeOn) "#121826" else "#1f2a44"
         val sheet = LinearLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             ).apply {
-                topMargin = dp(116)
+                topMargin = dp(110)
             }
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(14))
-            setBackgroundColor(Color.parseColor("#121826"))
+            setBackgroundColor(Color.parseColor(panelBgHex))
             isClickable = true
             isFocusable = true
         }
@@ -1264,8 +1314,8 @@ class MainActivity : AppCompatActivity() {
     private fun toggleSound() {
         soundOn = !soundOn
         prefs.edit().putBoolean("soundOn", soundOn).apply()
-        gameView.configureSettings(soundOn, vibOn, trailOn)
-        realSnakeModeView.configureSettings(soundOn, vibOn, trailOn)
+        gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn)
+        realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
         syncAllUi()
     }
 
@@ -1273,9 +1323,9 @@ class MainActivity : AppCompatActivity() {
         coinTopText.text = "COIN $coins"
         soundTopText.text = if (soundOn) "SOUND" else "MUTE"
 
-        gameView.configureSettings(soundOn, vibOn, trailOn)
+        gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn)
         gameView.applyTheme(currentLevel, selectedFood, selectedBody, selectedFull, selectedHead)
-        realSnakeModeView.configureSettings(soundOn, vibOn, trailOn)
+        realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
 
         if (playMode == PlayMode.REAL_30) {
             val sp = realSnakeModeView.getCurrentSpecies()
