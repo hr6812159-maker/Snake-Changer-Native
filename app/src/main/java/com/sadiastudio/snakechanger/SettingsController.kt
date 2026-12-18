@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.cos
@@ -22,7 +23,7 @@ class SettingsController(
     private val onToggleVibration: () -> Unit,
     private val onToggleTrail: () -> Unit,
     private val onToggleBatterySaver: () -> Unit = {},
-    private val onToggleDarkMode: () -> Unit = {},
+    private val onSelectTheme: (String) -> Unit = {},
     private val onRateUsClick: () -> Unit,
     private val onRequestSecureReset: () -> Unit
 ) {
@@ -37,7 +38,7 @@ class SettingsController(
         }
     }
 
-    private fun sectionDivider(): View {
+    private fun sectionDivider(bgHex: String): View {
         return View(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -46,7 +47,7 @@ class SettingsController(
                 topMargin = dp(4)
                 bottomMargin = dp(4)
             }
-            setBackgroundColor(Color.parseColor("#0b0f18"))
+            setBackgroundColor(Color.parseColor(bgHex))
         }
     }
 
@@ -187,9 +188,14 @@ class SettingsController(
         vibOn: Boolean,
         trailOn: Boolean,
         batterySaverOn: Boolean = false,
-        darkModeOn: Boolean = true
+        themeId: String = "dark"
     ): View {
-        val bgHex = if (darkModeOn) "#121826" else "#1f2a44"
+        val (bgHex, dividerHex) = when (themeId) {
+            "midnight" -> "#0b192c" to "#060e1a"
+            "slate" -> "#1f2a44" to "#111829"
+            else -> "#121826" to "#0b0f18"
+        }
+
         val root = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -237,7 +243,7 @@ class SettingsController(
         accountRow.addView(accountCol)
         root.addView(accountRow)
 
-        root.addView(sectionDivider())
+        root.addView(sectionDivider(dividerHex))
         root.addView(sectionLabel("General"))
 
         root.addView(buildToggleRow(
@@ -266,20 +272,47 @@ class SettingsController(
 
         root.addView(buildToggleRow(
             title = "Battery saver",
-            subtitle = "Reduce frame rate and effects to save battery",
+            subtitle = "Save battery while keeping movement speed fair",
             checked = batterySaverOn,
             onClick = onToggleBatterySaver
         ))
         root.addView(hairlineDivider())
 
-        root.addView(buildToggleRow(
-            title = "Dark mode",
-            subtitle = "Use deeper dark theme across panels and game",
-            checked = darkModeOn,
-            onClick = onToggleDarkMode
-        ))
+        root.addView(sectionLabel("Color theme"))
+        val themeRow = LinearLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                leftMargin = dp(16)
+                rightMargin = dp(16)
+                bottomMargin = dp(8)
+            }
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val themes = listOf(
+            "dark" to "Dark",
+            "midnight" to "Midnight",
+            "slate" to "Slate"
+        )
+        themes.forEachIndexed { i, (id, label) ->
+            val selected = themeId == id
+            themeRow.addView(Button(context).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                    if (i < themes.lastIndex) rightMargin = dp(6)
+                }
+                text = label
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (selected) Color.BLACK else Color.parseColor("#cbd5e1"))
+                background = flatSurface(if (selected) "#38bdf8" else "#1e293b", 8f)
+                setPadding(0, 0, 0, 0)
+                setOnClickListener { onSelectTheme(id) }
+            })
+        }
+        root.addView(themeRow)
 
-        root.addView(sectionDivider())
+        root.addView(sectionDivider(dividerHex))
         root.addView(sectionLabel("Progress & support"))
 
         root.addView(buildNavRow(
@@ -292,7 +325,7 @@ class SettingsController(
 
         root.addView(buildNavRow(
             title = "Rate $gameName",
-            subtitle = "Rating link will be available after store release",
+            subtitle = "Bonus info: +$rateBonusCoins coins after store release",
             trailingText = "",
             onClick = onRateUsClick
         ))
@@ -300,13 +333,13 @@ class SettingsController(
 
         root.addView(buildNavRow(
             title = "Reset high score",
-            subtitle = "Coins, levels and shop items stay saved",
+            subtitle = "Resets Classic & Real Snake scores (coins & unlocks safe)",
             trailingText = "Reset",
             trailingColorHex = "#f87171",
             onClick = onRequestSecureReset
         ))
 
-        root.addView(sectionDivider())
+        root.addView(sectionDivider(dividerHex))
         root.addView(sectionLabel("About"))
 
         val infoLines = listOf(
