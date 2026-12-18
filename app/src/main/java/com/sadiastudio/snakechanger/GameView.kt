@@ -22,6 +22,7 @@ import android.os.VibratorManager
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -66,6 +67,7 @@ class GameView @JvmOverloads constructor(
     private var soundOn = true
     private var vibOn = true
     private var trailOn = true
+    private val toneBusy = AtomicBoolean(false)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -148,7 +150,6 @@ class GameView @JvmOverloads constructor(
             Direction.RIGHT -> dir != Direction.LEFT
         }
         if (!valid) return
-
         ndir = newDir
         invalidate()
     }
@@ -158,11 +159,7 @@ class GameView @JvmOverloads constructor(
             startNewMatch(autoBegin = true)
             return
         }
-        if (waiting || paused) {
-            resumeMatch()
-        } else {
-            pauseMatch()
-        }
+        if (waiting || paused) resumeMatch() else pauseMatch()
     }
 
     fun pauseMatch() {
@@ -195,9 +192,7 @@ class GameView @JvmOverloads constructor(
         stopLoop()
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        return false
-    }
+    override fun onTouchEvent(event: MotionEvent): Boolean = false
 
     private fun resetBoardState(startWaiting: Boolean) {
         snake = mutableListOf(
@@ -429,6 +424,14 @@ class GameView @JvmOverloads constructor(
         }
     }
 
+    private fun drawFittedText(canvas: Canvas, text: String, centerX: Float, y: Float, maxWidth: Float, baseSize: Float) {
+        textPaint.textSize = baseSize
+        while (textPaint.measureText(text) > maxWidth && textPaint.textSize > 8f) {
+            textPaint.textSize -= 0.6f
+        }
+        canvas.drawText(text, centerX, y, textPaint)
+    }
+
     private fun drawOverlay(canvas: Canvas, title: String, subtitle: String, accentColor: Int) {
         paint.reset()
         paint.isAntiAlias = true
@@ -436,14 +439,13 @@ class GameView @JvmOverloads constructor(
         paint.color = Color.argb(190, 0, 0, 0)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
 
+        val maxTextW = width * 0.90f
         textPaint.color = accentColor
-        textPaint.textSize = max(14f, min(width, height) * 0.095f)
         textPaint.isFakeBoldText = true
-        canvas.drawText(title, width * 0.5f, height * 0.44f, textPaint)
+        drawFittedText(canvas, title, width * 0.5f, height * 0.44f, maxTextW, max(13f, min(width, height) * 0.092f))
 
         textPaint.color = Color.parseColor("#ffeb3b")
-        textPaint.textSize = max(10f, min(width, height) * 0.06f)
-        canvas.drawText(subtitle, width * 0.5f, height * 0.62f, textPaint)
+        drawFittedText(canvas, subtitle, width * 0.5f, height * 0.62f, maxTextW, max(9.5f, min(width, height) * 0.058f))
     }
 
     private fun drawFoodShape(canvas: Canvas, x: Float, y: Float, r: Float, item: FoodItem) {
@@ -459,10 +461,7 @@ class GameView @JvmOverloads constructor(
                 paint.color = Color.parseColor("#00ff00")
                 canvas.drawRect(x - r * 0.14f, y - r * 1.35f, x + r * 0.14f, y - r * 0.75f, paint)
             }
-            "star" -> {
-                val path = createStarPath(x, y, r * 1.15f, r * 0.52f, 5)
-                canvas.drawPath(path, paint)
-            }
+            "star" -> canvas.drawPath(createStarPath(x, y, r * 1.15f, r * 0.52f, 5), paint)
             "diamond" -> {
                 val path = Path().apply {
                     moveTo(x, y - r * 1.25f)
@@ -491,9 +490,7 @@ class GameView @JvmOverloads constructor(
                 }
                 canvas.drawPath(path, paint)
             }
-            "square" -> {
-                canvas.drawRect(x - r * 0.9f, y - r * 0.9f, x + r * 0.9f, y + r * 0.9f, paint)
-            }
+            "square" -> canvas.drawRect(x - r * 0.9f, y - r * 0.9f, x + r * 0.9f, y + r * 0.9f, paint)
             "hexagon" -> {
                 val path = Path()
                 for (i in 0 until 6) {
@@ -536,24 +533,17 @@ class GameView @JvmOverloads constructor(
                 }
                 canvas.drawPath(path, paint)
             }
-            "chilli" -> {
-                val rect = RectF(x - r, y - r * 0.5f, x + r, y + r * 0.5f)
-                canvas.drawOval(rect, paint)
-            }
+            "chilli" -> canvas.drawOval(RectF(x - r, y - r * 0.5f, x + r, y + r * 0.5f), paint)
             "berry" -> {
                 canvas.drawCircle(x - r * 0.38f, y, r * 0.55f, paint)
                 canvas.drawCircle(x + r * 0.38f, y, r * 0.55f, paint)
             }
-            "lemon" -> {
-                val rect = RectF(x - r * 1.1f, y - r * 0.8f, x + r * 1.1f, y + r * 0.8f)
-                canvas.drawOval(rect, paint)
-            }
+            "lemon" -> canvas.drawOval(RectF(x - r * 1.1f, y - r * 0.8f, x + r * 1.1f, y + r * 0.8f), paint)
             "rainbow" -> {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = max(2f, r * 0.35f)
                 paint.color = Color.MAGENTA
-                val arc = RectF(x - r, y - r, x + r, y + r)
-                canvas.drawArc(arc, 180f, 180f, false, paint)
+                canvas.drawArc(RectF(x - r, y - r, x + r, y + r), 180f, 180f, false, paint)
             }
             else -> canvas.drawCircle(x, y, r, paint)
         }
@@ -587,15 +577,7 @@ class GameView @JvmOverloads constructor(
         return parseColorSafe(levelPalette[idx], parseColorSafe(fallbackHex, Color.CYAN))
     }
 
-    private fun drawBodyPattern(
-        canvas: Canvas,
-        x: Float,
-        y: Float,
-        r: Float,
-        item: BodyItem,
-        idx: Int,
-        level: Int
-    ) {
+    private fun drawBodyPattern(canvas: Canvas, x: Float, y: Float, r: Float, item: BodyItem, idx: Int, level: Int) {
         val baseColor = parseColorSafe(item.colorHex, Color.RED)
         val color = if (idx % 3 == 0) levelAccentColor(level, item.colorHex) else baseColor
         paint.reset()
@@ -653,8 +635,7 @@ class GameView @JvmOverloads constructor(
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = max(1.5f, r * 0.38f)
                 paint.color = color
-                val rect = RectF(x - r, y - r * 0.4f, x + r, y + r * 0.8f)
-                canvas.drawArc(rect, 180f, 180f, false, paint)
+                canvas.drawArc(RectF(x - r, y - r * 0.4f, x + r, y + r * 0.8f), 180f, 180f, false, paint)
             }
             "zigzag" -> {
                 paint.style = Paint.Style.STROKE
@@ -671,8 +652,7 @@ class GameView @JvmOverloads constructor(
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = max(1.2f, r * 0.3f)
                 paint.color = color
-                val rect = RectF(x - r, y - r, x + r, y + r)
-                canvas.drawArc(rect, 0f, 180f, false, paint)
+                canvas.drawArc(RectF(x - r, y - r, x + r, y + r), 0f, 180f, false, paint)
             }
             "camo" -> {
                 paint.style = Paint.Style.FILL
@@ -709,14 +689,7 @@ class GameView @JvmOverloads constructor(
         }
     }
 
-    private fun drawCompactBodyModel(
-        canvas: Canvas,
-        x: Float,
-        y: Float,
-        unit: Float,
-        fb: FullBodyItem,
-        level: Int
-    ) {
+    private fun drawCompactBodyModel(canvas: Canvas, x: Float, y: Float, unit: Float, fb: FullBodyItem, level: Int) {
         val scale = (fb.size / 4.5f).coerceIn(0.5f, 1.15f)
         val r = unit * 0.32f * scale
         val dotColor = levelAccentColor(level, fb.dotHex)
@@ -733,9 +706,7 @@ class GameView @JvmOverloads constructor(
                 paint.color = dotColor
                 for (i in 0 until 4) {
                     val ang = i * PI / 2.0
-                    val dx = x + (cos(ang) * r).toFloat()
-                    val dy = y + (sin(ang) * r).toFloat()
-                    canvas.drawCircle(dx, dy, max(1.5f, r * 0.32f), paint)
+                    canvas.drawCircle(x + (cos(ang) * r).toFloat(), y + (sin(ang) * r).toFloat(), max(1.5f, r * 0.32f), paint)
                 }
             }
             "dotRing", "ring", "ringBig" -> {
@@ -787,14 +758,7 @@ class GameView @JvmOverloads constructor(
         }
     }
 
-    private fun drawHeadCharacter(
-        canvas: Canvas,
-        x: Float,
-        y: Float,
-        r: Float,
-        head: HeadItem,
-        levelTrailHex: String
-    ) {
+    private fun drawHeadCharacter(canvas: Canvas, x: Float, y: Float, r: Float, head: HeadItem, levelTrailHex: String) {
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
@@ -826,23 +790,21 @@ class GameView @JvmOverloads constructor(
         return path
     }
 
-    private fun parseColorSafe(hex: String, fallback: Int): Int {
-        return try {
-            Color.parseColor(hex)
-        } catch (_: Exception) {
-            fallback
-        }
+    private fun parseColorSafe(hex: String, fallback: Int): Int = try {
+        Color.parseColor(hex)
+    } catch (_: Exception) {
+        fallback
     }
 
     private fun playTone(baseFreq: Int, durationMs: Int, toneType: Int) {
-        if (!soundOn) return
+        if (!soundOn || !toneBusy.compareAndSet(false, true)) return
         Thread {
             try {
                 val sampleRate = 22050
                 val numSamples = ((sampleRate * durationMs) / 1000.0).toInt().coerceAtLeast(220)
                 val pcm = ShortArray(numSamples)
 
-                val levelSemitoneShift = 2.0.pow((curLv - 1) / 6.0)
+                val levelSemitoneShift = Math.pow(2.0, (curLv - 1) / 6.0)
                 val freq = (baseFreq * levelSemitoneShift).coerceIn(150.0, 2400.0)
                 val useSquareWave = (curLv % 2 == 0)
 
@@ -887,21 +849,16 @@ class GameView @JvmOverloads constructor(
                 track.release()
             } catch (_: Exception) {
                 try {
-                    val fallbackTone = when (curLv % 3) {
-                        0 -> ToneGenerator.TONE_PROP_ACK
-                        1 -> ToneGenerator.TONE_PROP_BEEP2
-                        else -> toneType
-                    }
                     val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
-                    tg.startTone(fallbackTone, durationMs)
+                    tg.startTone(toneType, durationMs)
                     handler.postDelayed({ tg.release() }, durationMs.toLong() + 50L)
                 } catch (_: Exception) {
                 }
+            } finally {
+                toneBusy.set(false)
             }
         }.start()
     }
-
-    private fun Double.pow(exp: Double): Double = Math.pow(this, exp)
 
     private fun vibrate(ms: Long) {
         if (!vibOn) return
