@@ -33,14 +33,12 @@ class SpinWheelController(
     private val context: Context,
     private val prefs: SharedPreferences,
     private val getCurrentCoins: () -> Int,
-    private val onAddCoins: (Int) -> Unit,
-    private val onShowAdThenRun: (() -> Unit) -> Unit
+    private val onAddCoins: (Int) -> Unit
 ) {
     private val uiHandler = Handler(Looper.getMainLooper())
     private var wheelAnimator: ValueAnimator? = null
     private var countdownRunnable: Runnable? = null
     private var preSpinRunnable: Runnable? = null
-    private var adFallbackRunnable: Runnable? = null
     private var sparkRunnable: Runnable? = null
     private var resultTextRef: TextView? = null
     private var spinStarted = false
@@ -63,8 +61,6 @@ class SpinWheelController(
         countdownRunnable = null
         preSpinRunnable?.let { uiHandler.removeCallbacks(it) }
         preSpinRunnable = null
-        adFallbackRunnable?.let { uiHandler.removeCallbacks(it) }
-        adFallbackRunnable = null
         sparkRunnable?.let { uiHandler.removeCallbacks(it) }
         sparkRunnable = null
         resultTextRef?.textSize = 12.5f
@@ -75,6 +71,7 @@ class SpinWheelController(
     fun release() = stopTimersAndAnimations()
 
     private fun playRattleSound() {
+        if (!prefs.getBoolean("soundOn", true)) return
         Thread {
             var track: AudioTrack? = null
             try {
@@ -134,7 +131,7 @@ class SpinWheelController(
             setPadding(dp(12), dp(10), dp(12), dp(12))
         }
         val promo = TextView(context).apply {
-            text = "Watch Ad & Spin to Win Lucky Coins! (500 / 700 / 1000)"
+            text = "Spin Free to Win Lucky Coins! (500 / 700 / 1000)"
             setTextColor(Color.parseColor("#ffeb3b"))
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
@@ -357,7 +354,7 @@ class SpinWheelController(
             if (used >= maxSpinsPerHour && end > now) {
                 timerText.visibility = View.VISIBLE
                 timerText.text = "Next Spin In: ${formatRemaining(end - now)}"
-                limitInfo.text = "Ad Limit Reached: $maxSpinsPerHour/$maxSpinsPerHour Used"
+                limitInfo.text = "Spin Limit Reached: $maxSpinsPerHour/$maxSpinsPerHour Used"
                 spinBtn.isEnabled = false
                 spinBtn.alpha = 0.55f
                 if (notice) {
@@ -451,8 +448,6 @@ class SpinWheelController(
         fun start123() {
             if (spinStarted) return
             spinStarted = true
-            adFallbackRunnable?.let { uiHandler.removeCallbacks(it) }
-            adFallbackRunnable = null
             preSpinRunnable?.let { uiHandler.removeCallbacks(it) }
             val counts = listOf("1...", "2...", "3...")
             var i = 0
@@ -487,11 +482,7 @@ class SpinWheelController(
             isBusy = true
             spinBtn.isEnabled = false
             spinBtn.alpha = 0.6f
-            adFallbackRunnable?.let { uiHandler.removeCallbacks(it) }
-            val fb = Runnable { start123() }
-            adFallbackRunnable = fb
-            uiHandler.postDelayed(fb, 3000L)
-            onShowAdThenRun { start123() }
+            start123()
         }
 
         refreshUi()
