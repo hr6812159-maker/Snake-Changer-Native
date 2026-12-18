@@ -23,6 +23,7 @@ import android.util.AttributeSet
 import android.view.View
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -61,6 +62,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             realPrefs.edit().putInt("realSpBest_$safeIdx", eatenCount).apply()
         }
     }
+
     private var score = 0
     private var normalFoodCount = 0
     private var snakeLen = 18
@@ -173,9 +175,7 @@ class RealSnakeModeView @JvmOverloads constructor(
 
     fun togglePauseMatch() {
         when {
-            levelCompleted -> {
-                startNewMatch(autoBegin = true)
-            }
+            levelCompleted -> startNewMatch(autoBegin = true)
             isGameOver -> startNewMatch(autoBegin = true)
             waiting || paused -> resumeMatch()
             else -> pauseMatch()
@@ -282,9 +282,12 @@ class RealSnakeModeView @JvmOverloads constructor(
         val sp = getCurrentSpecies()
         val w = width.toFloat()
         val h = height.toFloat()
-        val activeSpd = getActiveSpeed()
 
-        val turnLerp = 0.22f
+        // Compensate movement distance for battery saver frame delay so speed stays fair
+        val timeScale = frameDelayMs().toFloat() / 16f
+        val activeSpd = getActiveSpeed() * timeScale
+
+        val turnLerp = (0.22f * timeScale).coerceIn(0.18f, 0.45f)
         dirX += (targetDirX - dirX) * turnLerp
         dirY += (targetDirY - dirY) * turnLerp
         val norm = hypot(dirX, dirY).coerceAtLeast(0.001f)
@@ -294,7 +297,7 @@ class RealSnakeModeView @JvmOverloads constructor(
         val head = path.first()
         val nextX = head.x + dirX * activeSpd
         val nextY = head.y + dirY * activeSpd
-        wavePhase += 0.22f + activeSpd * 0.03f
+        wavePhase += (0.22f + getActiveSpeed() * 0.03f) * timeScale
 
         if (trailOn) {
             trailPoints.add(0, PointF(nextX, nextY))
@@ -429,7 +432,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             }
         }
 
-        // Larger normal food coin
+        // Normal food coin
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
@@ -443,7 +446,7 @@ class RealSnakeModeView @JvmOverloads constructor(
         paint.color = Color.WHITE
         canvas.drawCircle(foodPos.x - 3f, foodPos.y - 3f, 2.8f, paint)
 
-        // Larger special power coin
+        // Special power coin
         specialFoodPos?.let { spt ->
             paint.reset()
             paint.isAntiAlias = true
@@ -483,25 +486,33 @@ class RealSnakeModeView @JvmOverloads constructor(
         } else if (isGameOver) {
             drawStatusBox(
                 canvas = canvas,
-                title = "GAME OVER - ${sp.name} (SPD $spdFormatted)",
-                subtitle = "GOAL $eatenCount/${sp.goal} | PRESS OK TO RETRY",
+                title = "GAME OVER - ${sp.name}",
+                subtitle = "SPD $spdFormatted | GOAL $eatenCount/${sp.goal} | OK TO RETRY",
                 accent = Color.parseColor("#ff5555")
             )
         } else if (waiting) {
             drawStatusBox(
                 canvas = canvas,
-                title = "LV${sp.id}: ${sp.name} | SPD $spdFormatted",
-                subtitle = "GOAL ${sp.goal} | PRESS OK TO START",
+                title = "LV${sp.id}: ${sp.name}",
+                subtitle = "SPD $spdFormatted | GOAL ${sp.goal} | PRESS OK",
                 accent = sp.c2
             )
         } else if (paused) {
             drawStatusBox(
                 canvas = canvas,
-                title = "PAUSED - ${sp.name} (SPD $spdFormatted)",
-                subtitle = "GOAL $eatenCount/${sp.goal} | PRESS OK",
+                title = "PAUSED - ${sp.name}",
+                subtitle = "SPD $spdFormatted | GOAL $eatenCount/${sp.goal}",
                 accent = Color.CYAN
             )
         }
+    }
+
+    private fun drawFittedText(canvas: Canvas, text: String, centerX: Float, y: Float, maxWidth: Float, baseSize: Float) {
+        textPaint.textSize = baseSize
+        while (textPaint.measureText(text) > maxWidth && textPaint.textSize > 8f) {
+            textPaint.textSize -= 0.6f
+        }
+        canvas.drawText(text, centerX, y, textPaint)
     }
 
     private fun drawStatusBox(canvas: Canvas, title: String, subtitle: String, accent: Int) {
@@ -509,8 +520,8 @@ class RealSnakeModeView @JvmOverloads constructor(
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
         paint.color = Color.argb(195, 5, 10, 20)
-        val boxW = width * 0.88f
-        val boxH = min(height * 0.54f, 114f)
+        val boxW = width * 0.90f
+        val boxH = min(height * 0.56f, 118f)
         val left = (width - boxW) * 0.5f
         val top = (height - boxH) * 0.5f
         canvas.drawRoundRect(RectF(left, top, left + boxW, top + boxH), 14f, 14f, paint)
@@ -520,14 +531,13 @@ class RealSnakeModeView @JvmOverloads constructor(
         paint.color = accent
         canvas.drawRoundRect(RectF(left, top, left + boxW, top + boxH), 14f, 14f, paint)
 
+        val innerW = boxW - 24f
         textPaint.color = accent
         textPaint.isFakeBoldText = true
-        textPaint.textSize = max(11.5f, min(width, height) * 0.075f)
-        canvas.drawText(title, width * 0.5f, top + boxH * 0.42f, textPaint)
+        drawFittedText(canvas, title, width * 0.5f, top + boxH * 0.41f, innerW, max(11.5f, min(width, height) * 0.072f))
 
         textPaint.color = Color.parseColor("#ffeb3b")
-        textPaint.textSize = max(9.5f, min(width, height) * 0.058f)
-        canvas.drawText(subtitle, width * 0.5f, top + boxH * 0.72f, textPaint)
+        drawFittedText(canvas, subtitle, width * 0.5f, top + boxH * 0.73f, innerW, max(9.5f, min(width, height) * 0.056f))
     }
 
     private fun playSpeciesEventSound(event: String) {
@@ -570,7 +580,8 @@ class RealSnakeModeView @JvmOverloads constructor(
                     )
                 }
 
-                val totalMs = notes.sumOf { it.second }
+                val rattleTailMs = if (sp.rattle) 140 else 0
+                val totalMs = notes.sumOf { it.second } + rattleTailMs
                 val totalSamples = ((sampleRate * totalMs) / 1000.0).toInt().coerceAtLeast(440)
                 val pcm = ShortArray(totalSamples)
                 var cursor = 0
@@ -593,8 +604,10 @@ class RealSnakeModeView @JvmOverloads constructor(
                         val phase = 2.0 * PI * noteFreq * t
                         val rawWave = when (waveformStyle) {
                             "rattle" -> {
-                                val buzzMod = if (sin(2.0 * PI * 38.0 * t) >= 0.0) 1.0 else 0.25
-                                (if (sin(phase) >= 0.0) 0.7 else -0.7) * buzzMod
+                                val clickPhase = ((t * 42.0) % 1.0)
+                                val clickEnv = if (clickPhase < 0.35) exp(-16.0 * (clickPhase / 0.35)) else 0.0
+                                val noise = Random.nextDouble() * 2.0 - 1.0
+                                (noise * 0.7 + sin(phase) * 0.3) * clickEnv
                             }
                             "saw" -> {
                                 val frac = (phase / (2.0 * PI)) % 1.0
@@ -611,10 +624,23 @@ class RealSnakeModeView @JvmOverloads constructor(
                             "square" -> if (sin(phase) >= 0.0) 0.65 else -0.65
                             else -> sin(phase)
                         }
-                        val sampleVal = rawWave * env * 0.42
-                        pcm[cursor + i] = (sampleVal * Short.MAX_VALUE).toInt().toShort()
+                        pcm[cursor + i] = (rawWave * env * 0.42 * Short.MAX_VALUE).toInt().toShort()
                     }
                     cursor += segSamples
+                }
+
+                if (rattleTailMs > 0) {
+                    val tailSamples = ((sampleRate * rattleTailMs) / 1000.0).toInt()
+                    for (i in 0 until tailSamples) {
+                        if (cursor + i >= pcm.size) break
+                        val t = i.toDouble() / sampleRate.toDouble()
+                        val clickPhase = ((t * 44.0) % 1.0)
+                        val clickEnv = if (clickPhase < 0.35) exp(-18.0 * (clickPhase / 0.35)) else 0.0
+                        val fade = 1.0 - (i.toDouble() / tailSamples.toDouble())
+                        val noise = Random.nextDouble() * 2.0 - 1.0
+                        val shell = sin(2.0 * PI * 4100.0 * t) * 0.3
+                        pcm[cursor + i] = ((noise * 0.7 + shell) * clickEnv * fade * 0.45 * Short.MAX_VALUE).toInt().toShort()
+                    }
                 }
 
                 val track = AudioTrack.Builder()
