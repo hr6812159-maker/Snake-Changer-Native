@@ -1,4 +1,4 @@
-package com.sadiastudio.snakechanger.menu
+Package com.sadiastudio.snakechanger.menu
 
 import android.animation.ValueAnimator
 import android.content.Context
