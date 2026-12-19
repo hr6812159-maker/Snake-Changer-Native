@@ -1,4 +1,4 @@
-Package com.sadiastudio.snakechanger
+package com.sadiastudio.snakechanger
 
 import android.util.Base64
 
