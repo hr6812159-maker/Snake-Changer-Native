@@ -1,4 +1,4 @@
-package com.sadiastudio.snakechanger
+Package com.sadiastudio.snakechanger
 
 import android.content.Context
 import android.graphics.Color
@@ -193,9 +193,6 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("YES") { _, _ ->
                         highScore = 0
                         val editor = prefs.edit().putInt("h", 0)
-                        for (lv in 1..15) {
-                            editor.remove("classicLvBest_$lv")
-                        }
                         for (i in realSnakeSpeciesList.indices) {
                             editor.remove("realSpBest_$i")
                             editor.remove("realSpDone_$i")
@@ -278,17 +275,6 @@ class MainActivity : AppCompatActivity() {
         coins = newValue.coerceAtLeast(0)
         prefs.edit().putString("sgs_secure_c", GameData.encodeCoins(coins)).apply()
         syncAllUi()
-    }
-
-    private fun getClassicLevelBest(level: Int): Int =
-        prefs.getInt("classicLvBest_$level", 0).coerceAtLeast(0)
-
-    private fun saveClassicLevelBestIfHigher(level: Int, score: Int) {
-        val safeLv = level.coerceIn(1, 15)
-        val prevBest = getClassicLevelBest(safeLv)
-        if (score > prevBest) {
-            prefs.edit().putInt("classicLvBest_$safeLv", score).apply()
-        }
     }
 
     private fun isLevelUnlocked(level: Int): Boolean =
@@ -436,24 +422,24 @@ class MainActivity : AppCompatActivity() {
         }
 
         coinTopText = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setTextColor(Color.CYAN)
-            textSize = 9.0f
+            textSize = 9.5f
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
         }
         scoreLvTopText = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.45f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f)
             setTextColor(Color.parseColor("#ffeb3b"))
-            textSize = 8.9f
+            textSize = 9.2f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             maxLines = 1
         }
         speedTopText = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f)
             setTextColor(Color.parseColor("#00ff88"))
-            textSize = 8.9f
+            textSize = 9.2f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.END
             maxLines = 1
@@ -474,20 +460,14 @@ class MainActivity : AppCompatActivity() {
             onHudChanged = { sc, spd, lv ->
                 runOnUiThread {
                     if (playMode == PlayMode.CLASSIC_15) {
-                        scoreLvTopText.text = "SCORE $sc   •   LV $lv"
+                        scoreLvTopText.text = "SCORE $sc • LV $lv"
                         speedTopText.text = "SPEED ${spd}ms"
                     }
                 }
             }
-            onLevelBestUpdated = { lv, best ->
-                runOnUiThread {
-                    saveClassicLevelBestIfHigher(lv, best)
-                }
-            }
             onCoinsEarned = { amount, _ -> runOnUiThread { updateCoins(coins + amount) } }
-            onGameOver = { finalScore, lv ->
+            onGameOver = { finalScore, _ ->
                 runOnUiThread {
-                    saveClassicLevelBestIfHigher(lv, finalScore)
                     if (finalScore > highScore) {
                         highScore = finalScore
                         prefs.edit().putInt("h", highScore).apply()
@@ -506,7 +486,7 @@ class MainActivity : AppCompatActivity() {
                         val shownProgress = maxOf(eaten, savedBest)
                         val spdText = String.format(Locale.US, "%.1f", spd)
                         scoreLvTopText.text = "R$spNo $spName ($shownProgress/$goal)"
-                        speedTopText.text = "SPD $spdText   |   SCR $sc"
+                        speedTopText.text = "SPD $spdText • $sc"
                     }
                 }
             }
@@ -934,7 +914,6 @@ class MainActivity : AppCompatActivity() {
                 val fullModel = GameData.safeFull(cfg.full)
                 val cost = GameData.levelCosts[lv - 1]
                 val unlocked = isLevelUnlocked(lv)
-                val lvBest = getClassicLevelBest(lv)
                 val isCurrent = playMode == PlayMode.CLASSIC_15 && currentLevel == lv
 
                 val card = LinearLayout(this).apply {
@@ -965,8 +944,8 @@ class MainActivity : AppCompatActivity() {
                 })
                 infoCol.addView(TextView(this).apply {
                     text = when {
-                        isCurrent -> "Playing now  •  Best: $lvBest"
-                        unlocked -> "Unlocked  •  Best: $lvBest"
+                        isCurrent -> "Playing now"
+                        unlocked -> "Unlocked"
                         else -> "Locked • $cost coins"
                     }
                     setTextColor(if (isCurrent || unlocked) Color.parseColor("#4ade80") else Color.parseColor("#94a3b8"))
@@ -1266,10 +1245,10 @@ class MainActivity : AppCompatActivity() {
             val savedBest = realSnakeModeView.getSavedBestForCurrentSpecies()
             val spdStr = String.format(Locale.US, "%.1f", realSnakeModeView.getActiveSpeed())
             scoreLvTopText.text = "R${sp.id} ${sp.name} ($savedBest/${sp.goal})"
-            speedTopText.text = "SPD $spdStr   |   SCR 0"
+            speedTopText.text = "SPD $spdStr • 0"
             canvasFrame.background = makeBoxDrawable(formatHex(sp.bg1), formatHex(sp.c1), 12f, 2)
         } else {
-            scoreLvTopText.text = "SCORE ${gameView.getCurrentScore()}   •   LV $currentLevel"
+            scoreLvTopText.text = "SCORE ${gameView.getCurrentScore()} • LV $currentLevel"
             speedTopText.text = "SPEED ${gameView.getSpeedMs()}ms"
             canvasFrame.background = makeBoxDrawable("#000000", "#00ffff", 12f, 2)
         }
