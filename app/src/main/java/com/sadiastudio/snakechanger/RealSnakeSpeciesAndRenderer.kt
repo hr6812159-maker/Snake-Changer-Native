@@ -1,4 +1,4 @@
-package com.sadiastudio.snakechanger
+Package com.sadiastudio.snakechanger
 
 import android.graphics.Canvas
 import android.graphics.Color
@@ -33,11 +33,7 @@ data class Species(
     val rattle: Boolean
 )
 
-private fun parseHexColor(hex: String, fallback: Int = Color.WHITE): Int = try {
-    Color.parseColor(hex)
-} catch (_: Exception) {
-    fallback
-}
+private fun parseHexColor(hex: String): Int = Color.parseColor(hex)
 
 private fun realSnakeGoalForIndex(index: Int): Int = 51 + (index * 10)
 
