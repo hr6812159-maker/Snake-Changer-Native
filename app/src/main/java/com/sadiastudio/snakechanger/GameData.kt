@@ -1,4 +1,4 @@
-package com.sadiastudio.snakechanger
+Package com.sadiastudio.snakechanger
 
 import android.util.Base64
 
@@ -41,7 +41,7 @@ data class HeadItem(
 )
 
 object GameData {
-    const val GAME_NAME = "Snake Changer - SGS"
+    const val GAME_NAME = "Snake Changer"
     const val BRAND = "SGS"
     const val STUDIO = "Sadia Studio"
     const val DEVELOPER = "HR"
@@ -53,7 +53,7 @@ object GameData {
     const val RATE_BONUS_COINS = 300
     private const val COIN_SALT = "SGS_SECURE_SALT_2026_"
 
-    val spinRewards = listOf(500, 700, 1000)
+    val spinRewards = listOf(1500, 2000, 3000)
 
     val levelCosts = listOf(
         0, 1200, 1800, 2500, 3200,
@@ -164,7 +164,7 @@ object GameData {
 
     fun encodeCoins(amount: Int): String {
         val safe = amount.coerceAtLeast(0)
-        val raw = "$COIN_SALT$safe"
+        val raw = "${COIN_SALT}$safe"
         return Base64.encodeToString(raw.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
     }
 
