@@ -22,6 +22,7 @@ import android.os.VibratorManager
 import android.util.AttributeSet
 import android.view.View
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -83,6 +84,7 @@ class RealSnakeModeView @JvmOverloads constructor(
     private var trailOn = true
     private var batterySaverOn = false
     private var trailPoints: MutableList<PointF> = mutableListOf()
+    private val soundBusy = AtomicBoolean(false)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -283,7 +285,6 @@ class RealSnakeModeView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
 
-        // Compensate movement distance for battery saver frame delay so speed stays fair
         val timeScale = frameDelayMs().toFloat() / 16f
         val activeSpd = getActiveSpeed() * timeScale
 
@@ -432,7 +433,6 @@ class RealSnakeModeView @JvmOverloads constructor(
             }
         }
 
-        // Normal food coin
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
@@ -446,7 +446,6 @@ class RealSnakeModeView @JvmOverloads constructor(
         paint.color = Color.WHITE
         canvas.drawCircle(foodPos.x - 3f, foodPos.y - 3f, 2.8f, paint)
 
-        // Special power coin
         specialFoodPos?.let { spt ->
             paint.reset()
             paint.isAntiAlias = true
@@ -541,7 +540,7 @@ class RealSnakeModeView @JvmOverloads constructor(
     }
 
     private fun playSpeciesEventSound(event: String) {
-        if (!soundOn) return
+        if (!soundOn || !soundBusy.compareAndSet(false, true)) return
         val sp = getCurrentSpecies()
         val idx = speciesIndex
         Thread {
@@ -674,6 +673,8 @@ class RealSnakeModeView @JvmOverloads constructor(
                     handler.postDelayed({ tg.release() }, 160L)
                 } catch (_: Exception) {
                 }
+            } finally {
+                soundBusy.set(false)
             }
         }.start()
     }
