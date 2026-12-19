@@ -1,4 +1,4 @@
-package com.sadiastudio.snakechanger.settings
+Package com.sadiastudio.snakechanger.settings
 
 import android.animation.ValueAnimator
 import android.content.Context
