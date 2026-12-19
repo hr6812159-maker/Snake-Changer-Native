@@ -1,4 +1,4 @@
-package com.sadiastudio.snakechanger
+Package com.sadiastudio.snakechanger
 
 import android.content.Context
 import android.graphics.Canvas
@@ -76,7 +76,6 @@ class GameView @JvmOverloads constructor(
 
     var onHudChanged: ((score: Int, speedMs: Int, level: Int) -> Unit)? = null
     var onCoinsEarned: ((amount: Int, isSpecial: Boolean) -> Unit)? = null
-    var onLevelBestUpdated: ((level: Int, bestScore: Int) -> Unit)? = null
     var onGameOver: ((finalScore: Int, level: Int) -> Unit)? = null
     var onBoardTap: (() -> Unit)? = null
 
@@ -186,7 +185,6 @@ class GameView @JvmOverloads constructor(
     fun stopLoop() {
         isRunning = false
         handler.removeCallbacks(gameRunnable)
-        handler.removeCallbacksAndMessages(null)
     }
 
     override fun onDetachedFromWindow() {
@@ -274,7 +272,6 @@ class GameView @JvmOverloads constructor(
             stopLoop()
             playTone(180, 350, ToneGenerator.TONE_SUP_ERROR)
             vibrate(90)
-            onLevelBestUpdated?.invoke(curLv, score)
             onGameOver?.invoke(score, curLv)
             return
         }
@@ -289,7 +286,6 @@ class GameView @JvmOverloads constructor(
             placeNormalFood()
             playTone(1200, 180, ToneGenerator.TONE_PROP_ACK)
             vibrate(45)
-            onLevelBestUpdated?.invoke(curLv, score)
             onCoinsEarned?.invoke(GameData.SPECIAL_COIN_EARN, true)
         } else if (nextHead.x == food.x && nextHead.y == food.y) {
             score += 1
@@ -300,7 +296,6 @@ class GameView @JvmOverloads constructor(
             placeNormalFood()
             playTone(760, 95, ToneGenerator.TONE_PROP_BEEP2)
             vibrate(20)
-            onLevelBestUpdated?.invoke(curLv, score)
             onCoinsEarned?.invoke(GameData.FOOD_EARN, false)
         } else {
             snake.removeAt(snake.lastIndex)
@@ -370,7 +365,7 @@ class GameView @JvmOverloads constructor(
         if (isGameOver) {
             drawOverlay(
                 canvas,
-                title = "GAME OVER - ${GameData.GAME_NAME.uppercase()}",
+                title = "GAME OVER - ${GameData.BRAND}",
                 subtitle = "SCORE: $score | ${GameData.safeFull(fullIdx).name.uppercase()}",
                 accentColor = Color.CYAN
             )
