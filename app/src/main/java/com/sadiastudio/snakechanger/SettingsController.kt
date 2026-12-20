@@ -25,6 +25,7 @@ class SettingsController(
     private val onToggleBatterySaver: () -> Unit = {},
     private val onSelectTheme: (String) -> Unit = {},
     private val onRateUsClick: () -> Unit,
+    private val onShareClick: () -> Unit = {},
     private val onRequestSecureReset: () -> Unit
 ) {
     private var gearAnimator: ValueAnimator? = null
@@ -328,6 +329,15 @@ class SettingsController(
             subtitle = "Bonus info: +$rateBonusCoins coins after store release",
             trailingText = "",
             onClick = onRateUsClick
+        ))
+        root.addView(hairlineDivider())
+
+        root.addView(buildNavRow(
+            title = "Share $gameName",
+            subtitle = "Share link will be available after store release",
+            trailingText = "Share",
+            trailingColorHex = "#38bdf8",
+            onClick = onShareClick
         ))
         root.addView(hairlineDivider())
 
