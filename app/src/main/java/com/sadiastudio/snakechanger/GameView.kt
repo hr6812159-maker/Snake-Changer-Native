@@ -365,7 +365,7 @@ class GameView @JvmOverloads constructor(
         if (isGameOver) {
             drawOverlay(
                 canvas,
-                title = "GAME OVER - ${GameData.BRAND}",
+                title = "GAME OVER",
                 subtitle = "SCORE: $score | ${GameData.safeFull(fullIdx).name.uppercase()}",
                 accentColor = Color.CYAN
             )
@@ -385,7 +385,7 @@ class GameView @JvmOverloads constructor(
         if (paused) {
             drawOverlay(
                 canvas,
-                title = "PAUSED - ${GameData.GAME_NAME.uppercase()}",
+                title = "PAUSED",
                 subtitle = "PRESS OK TO RESUME",
                 accentColor = Color.CYAN
             )
