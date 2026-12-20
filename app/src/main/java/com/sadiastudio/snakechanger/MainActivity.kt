@@ -1244,11 +1244,11 @@ speedTopText.text = "SPD $spdText"
             val sp = realSnakeModeView.getCurrentSpecies()
             val savedBest = realSnakeModeView.getSavedBestForCurrentSpecies()
             val spdStr = String.format(Locale.US, "%.1f", realSnakeModeView.getActiveSpeed())
-            scoreLvTopText.text = "R${sp.id} ${sp.name} ($savedBest/${sp.goal})"
-            speedTopText.text = "SPD $spdStr • 0"
+            scoreLvTopText.text = "R${sp.id} ${sp.name} ($savedBest/${sp.goal}) • SCORE 0"
+            speedTopText.text = "SPD $spdStr"
             canvasFrame.background = makeBoxDrawable(formatHex(sp.bg1), formatHex(sp.c1), 12f, 2)
         } else {
-            scoreLvTopText.text = "SCORE ${gameView.getCurrentScore()} • LV $currentLevel"
+            scoreLvTopText.text = "SCORE ${gameView.getCurrentScore()} • LV $currentLevel • HI $highScore"
             speedTopText.text = "SPEED ${gameView.getSpeedMs()}ms"
             canvasFrame.background = makeBoxDrawable("#000000", "#00ffff", 12f, 2)
         }
