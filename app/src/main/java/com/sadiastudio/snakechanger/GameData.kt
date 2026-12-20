@@ -53,7 +53,7 @@ object GameData {
     const val RATE_BONUS_COINS = 300
     private const val COIN_SALT = "SGS_SECURE_SALT_2026_"
 
-    val spinRewards = listOf(1500, 2000, 3000)
+    val spinRewards = listOf(500, 700, 1000)
 
     val levelCosts = listOf(
         0, 1200, 1800, 2500, 3200,
