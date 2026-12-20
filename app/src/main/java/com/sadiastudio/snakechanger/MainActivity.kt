@@ -460,7 +460,7 @@ class MainActivity : AppCompatActivity() {
             onHudChanged = { sc, spd, lv ->
                 runOnUiThread {
                     if (playMode == PlayMode.CLASSIC_15) {
-                        scoreLvTopText.text = "SCORE $sc • LV $lv"
+                        scoreLvTopText.text = "SCORE $sc • LV $lv • HI ${maxOf(highScore, sc)}"
                         speedTopText.text = "SPEED ${spd}ms"
                     }
                 }
@@ -485,8 +485,8 @@ class MainActivity : AppCompatActivity() {
                         val savedBest = realSnakeModeView.getSavedBestForSpecies(currentRealSpeciesIdx)
                         val shownProgress = maxOf(eaten, savedBest)
                         val spdText = String.format(Locale.US, "%.1f", spd)
-                        scoreLvTopText.text = "R$spNo $spName ($shownProgress/$goal)"
-                        speedTopText.text = "SPD $spdText • $sc"
+                        scoreLvTopText.text = "R$spNo $spName ($shownProgress/$goal) • SCORE $sc"
+speedTopText.text = "SPD $spdText"
                     }
                 }
             }
