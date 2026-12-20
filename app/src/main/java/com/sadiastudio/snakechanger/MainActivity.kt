@@ -1,6 +1,7 @@
 package com.sadiastudio.snakechanger
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -180,6 +181,9 @@ class MainActivity : AppCompatActivity() {
                     "Rating link will be available after store release"
                 )
             },
+            onShareClick = {
+                shareGame()
+            },
             onRequestSecureReset = {
                 returnToSettingsOnBack = true
                 AlertDialog.Builder(this)
@@ -207,6 +211,42 @@ class MainActivity : AppCompatActivity() {
                     .show()
             }
         )
+    }
+
+    private fun shareGame() {
+        val shareUrl = "" // স্টোর লিংক পেলে এখানে বসাবেন, যেমন: "https://..."
+
+        if (shareUrl.isBlank()) {
+            returnToSettingsOnBack = true
+            showSimpleDialog(
+                "Share ${GameData.GAME_NAME}",
+                "Share link will be available after store release"
+            )
+            return
+        }
+
+        val message = buildString {
+            append("Play ${GameData.GAME_NAME}!")
+            append("\n15 Classic levels, 30 Real Snake challenges, Spin Wheel & custom styles.")
+            append("\n$shareUrl")
+        }
+
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, GameData.GAME_NAME)
+            putExtra(Intent.EXTRA_TEXT, message)
+        }
+
+        val chooser = Intent.createChooser(sendIntent, "Share ${GameData.GAME_NAME}")
+        try {
+            startActivity(chooser)
+        } catch (_: Throwable) {
+            returnToSettingsOnBack = true
+            showSimpleDialog(
+                "Share ${GameData.GAME_NAME}",
+                "Share link will be available after store release"
+            )
+        }
     }
 
     private fun loadSavedState() {
