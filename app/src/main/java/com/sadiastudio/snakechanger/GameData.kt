@@ -41,7 +41,7 @@ data class HeadItem(
 )
 
 object GameData {
-    const val GAME_NAME = "Snake Changer"
+    const val GAME_NAME = "Snake Changer - SGS"
     const val BRAND = "SGS"
     const val STUDIO = "Sadia Studio"
     const val DEVELOPER = "HR"
