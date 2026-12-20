@@ -78,17 +78,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         loadSavedState()
         initControllers()
-
         val root = buildRootLayout()
         setContentView(root)
         installBackHandler()
-
         syncAllUi()
         loadingController?.start()
-
         try {
             UpdateChecker.checkForUpdate(this)
         } catch (_: Throwable) {
@@ -144,7 +140,6 @@ class MainActivity : AppCompatActivity() {
             onTogglePause = { togglePauseActiveMode() },
             onExitApp = { showExitConfirmDialog() }
         )
-
         settingsController = SettingsController(
             context = this,
             onToggleSound = {
@@ -193,6 +188,7 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("YES") { _, _ ->
                         highScore = 0
                         val editor = prefs.edit().putInt("h", 0)
+                        for (lv in 1..15) editor.remove("hi_lv$lv")
                         for (i in realSnakeSpeciesList.indices) {
                             editor.remove("realSpBest_$i")
                             editor.remove("realSpDone_$i")
@@ -224,7 +220,6 @@ class MainActivity : AppCompatActivity() {
             }
             "SGS-$randomPart".also { prefs.edit().putString("sgs_player_id", it).apply() }
         }
-
         val encCoins = prefs.getString("sgs_secure_c", null)
         coins = if (encCoins == null) {
             val legacy = prefs.getInt("c", GameData.START_COINS).coerceAtLeast(0)
@@ -233,24 +228,19 @@ class MainActivity : AppCompatActivity() {
         } else {
             GameData.decodeCoins(encCoins)
         }
-
         highScore = prefs.getInt("h", 0).coerceAtLeast(0)
         currentLevel = prefs.getInt("curLv", 1).coerceIn(1, 15)
         if (!isLevelUnlocked(currentLevel)) currentLevel = 1
-
         currentRealSpeciesIdx = prefs.getInt("real_sp_idx", 0).coerceIn(0, realSnakeSpeciesList.lastIndex)
         if (!isRealSpeciesUnlocked(currentRealSpeciesIdx)) currentRealSpeciesIdx = 0
-
         selectedFood = prefs.getInt("sel_food", 0).coerceIn(0, GameData.foodItems.size - 1)
         selectedBody = prefs.getInt("sel_body", 0).coerceIn(0, GameData.bodyItems.size - 1)
         selectedFull = prefs.getInt("sel_full", 0).coerceIn(0, GameData.fullBodies.size - 1)
         selectedHead = prefs.getInt("sel_head", 0).coerceIn(0, GameData.heads.size - 1)
-
         soundOn = prefs.getBoolean("soundOn", true)
         vibOn = prefs.getBoolean("vibOn", true)
         trailOn = prefs.getBoolean("trailOn", true)
         batterySaverOn = prefs.getBoolean("batterySaverOn", false)
-
         val savedTheme = prefs.getString("themeId", null)
         themeId = when {
             savedTheme in listOf("dark", "midnight", "slate") -> savedTheme!!
@@ -279,6 +269,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun isLevelUnlocked(level: Int): Boolean =
         if (level <= 1) true else prefs.getBoolean("lvUnlock_$level", false)
+
+    private fun getHiForLevel(lv: Int): Int =
+        prefs.getInt("hi_lv$lv", if (lv == 1) highScore else 0)
+
+    private fun saveHiForLevel(lv: Int, score: Int) {
+        if (score > getHiForLevel(lv)) {
+            prefs.edit().putInt("hi_lv$lv", score).apply()
+            if (lv == 1) highScore = score
+        }
+    }
 
     private fun highestUnlockedLevel(): Int {
         var maxLv = 1
@@ -364,14 +364,12 @@ class MainActivity : AppCompatActivity() {
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(Color.parseColor(bgHex))
         }
-
         drawerLayout = DrawerLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setScrimColor(Color.argb(140, 0, 0, 0))
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
             setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.END)
         }
-
         mainColumn = LinearLayout(this).apply {
             layoutParams = DrawerLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             orientation = LinearLayout.VERTICAL
@@ -379,13 +377,11 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(10), dp(12), dp(20))
             setBackgroundColor(Color.parseColor(bgHex))
         }
-
         val topSpaceAndNav = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110)).apply { bottomMargin = dp(6) }
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.BOTTOM
         }
-
         val topNavRow = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.HORIZONTAL
@@ -405,14 +401,12 @@ class MainActivity : AppCompatActivity() {
         topNavRow.addView(rightSetBtn)
         topSpaceAndNav.addView(topNavRow)
         mainColumn.addView(topSpaceAndNav)
-
         val gameWrap = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(8)
             }
             orientation = LinearLayout.VERTICAL
         }
-
         val hudBar = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)).apply { bottomMargin = dp(2) }
             orientation = LinearLayout.HORIZONTAL
@@ -420,7 +414,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(10), 0, dp(10), 0)
             background = makeBoxDrawable("#11111e", "#00ffff", 7f, 1)
         }
-
         coinTopText = TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setTextColor(Color.CYAN)
@@ -444,12 +437,10 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.END
             maxLines = 1
         }
-
         hudBar.addView(coinTopText)
         hudBar.addView(scoreLvTopText)
         hudBar.addView(speedTopText)
         gameWrap.addView(hudBar)
-
         canvasFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(164))
             background = makeBoxDrawable("#000000", "#00ffff", 12f, 2)
@@ -460,7 +451,7 @@ class MainActivity : AppCompatActivity() {
             onHudChanged = { sc, spd, lv ->
                 runOnUiThread {
                     if (playMode == PlayMode.CLASSIC_15) {
-                        scoreLvTopText.text = "SCORE $sc • LV $lv • HI ${maxOf(highScore, sc)}"
+                        scoreLvTopText.text = "SCORE $sc • LV $lv • HI ${maxOf(getHiForLevel(lv), sc)}"
                         speedTopText.text = "SPEED ${spd}ms"
                     }
                 }
@@ -468,10 +459,7 @@ class MainActivity : AppCompatActivity() {
             onCoinsEarned = { amount, _ -> runOnUiThread { updateCoins(coins + amount) } }
             onGameOver = { finalScore, _ ->
                 runOnUiThread {
-                    if (finalScore > highScore) {
-                        highScore = finalScore
-                        prefs.edit().putInt("h", highScore).apply()
-                    }
+                    saveHiForLevel(currentLevel, finalScore)
                     syncAllUi()
                 }
             }
@@ -486,17 +474,13 @@ class MainActivity : AppCompatActivity() {
                         val shownProgress = maxOf(eaten, savedBest)
                         val spdText = String.format(Locale.US, "%.1f", spd)
                         scoreLvTopText.text = "R$spNo $spName ($shownProgress/$goal) • SCORE $sc"
-speedTopText.text = "SPD $spdText"
+                        speedTopText.text = "SPD $spdText"
                     }
                 }
             }
             onCoinsEarned = { amount, _ -> runOnUiThread { updateCoins(coins + amount) } }
-            onGameOver = { finalScore, _ ->
+            onGameOver = { _, _ ->
                 runOnUiThread {
-                    if (finalScore > highScore) {
-                        highScore = finalScore
-                        prefs.edit().putInt("h", highScore).apply()
-                    }
                     syncAllUi()
                 }
             }
@@ -508,24 +492,32 @@ speedTopText.text = "SPD $spdText"
                 }
             }
         }
-
         canvasFrame.addView(gameView)
         canvasFrame.addView(realSnakeModeView)
         gameWrap.addView(canvasFrame)
         mainColumn.addView(gameWrap)
 
+        // D-Pad Control Buttons (4 distinct neon styles around OK)
         val dpadGrid = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
-
         val rowTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(7))
         }
-        rowTop.addView(makeControlButton("↑", isOk = false) { steerActiveMode(GameView.Direction.UP) })
+        rowTop.addView(
+            makeStyledDirButton(
+                label = "↑",
+                fillHex = "#0b1c2c",
+                strokeHex = "#00ffff",
+                textHex = "#00ffff",
+                cornerRadiusDp = 18f,
+                rotationDeg = 0f
+            ) { steerActiveMode(GameView.Direction.UP) }
+        )
         dpadGrid.addView(rowTop)
 
         val rowMid = LinearLayout(this).apply {
@@ -533,7 +525,16 @@ speedTopText.text = "SPD $spdText"
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(7))
         }
-        rowMid.addView(makeControlButton("←", isOk = false) { steerActiveMode(GameView.Direction.LEFT) })
+        rowMid.addView(
+            makeStyledDirButton(
+                label = "←",
+                fillHex = "#1a102b",
+                strokeHex = "#c084fc",
+                textHex = "#e9d5ff",
+                cornerRadiusDp = 10f,
+                rotationDeg = 0f
+            ) { steerActiveMode(GameView.Direction.LEFT) }
+        )
         val okBtn = makeControlButton("OK", isOk = true) { togglePauseActiveMode() }.apply {
             (layoutParams as LinearLayout.LayoutParams).apply {
                 leftMargin = dp(9)
@@ -541,14 +542,32 @@ speedTopText.text = "SPD $spdText"
             }
         }
         rowMid.addView(okBtn)
-        rowMid.addView(makeControlButton("→", isOk = false) { steerActiveMode(GameView.Direction.RIGHT) })
+        rowMid.addView(
+            makeStyledDirButton(
+                label = "→",
+                fillHex = "#09241c",
+                strokeHex = "#34d399",
+                textHex = "#a7f3d0",
+                cornerRadiusDp = 24f,
+                rotationDeg = 0f
+            ) { steerActiveMode(GameView.Direction.RIGHT) }
+        )
         dpadGrid.addView(rowMid)
 
         val rowBot = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        rowBot.addView(makeControlButton("↓", isOk = false) { steerActiveMode(GameView.Direction.DOWN) })
+        rowBot.addView(
+            makeStyledDirButton(
+                label = "↓",
+                fillHex = "#261b08",
+                strokeHex = "#fbbf24",
+                textHex = "#fde68a",
+                cornerRadiusDp = 14f,
+                rotationDeg = 0f
+            ) { steerActiveMode(GameView.Direction.DOWN) }
+        )
         dpadGrid.addView(rowBot)
         mainColumn.addView(dpadGrid)
 
@@ -566,7 +585,6 @@ speedTopText.text = "SPD $spdText"
                     drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_OPEN, GravityCompat.END)
                 }
             }
-
             override fun onDrawerClosed(drawerView: View) {
                 val params = drawerView.layoutParams as? DrawerLayout.LayoutParams
                 if (params != null) {
@@ -575,7 +593,6 @@ speedTopText.text = "SPD $spdText"
             }
         })
         hostFrame.addView(drawerLayout)
-
         panelContainer = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(Color.TRANSPARENT)
@@ -584,14 +601,12 @@ speedTopText.text = "SPD $spdText"
             isFocusable = true
         }
         hostFrame.addView(panelContainer)
-
         val controller = SnakeLoadingController(this) {
             syncAllUi()
             gameView.startNewMatch(autoBegin = false)
         }
         loadingController = controller
         hostFrame.addView(controller.view)
-
         return hostFrame
     }
 
@@ -670,7 +685,6 @@ speedTopText.text = "SPD $spdText"
                 textSize = 10f
                 setPadding(dp(4), 0, dp(4), dp(8))
             })
-
             val modeSwitchCard = LinearLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(10)
@@ -701,7 +715,6 @@ speedTopText.text = "SPD $spdText"
                 }
             })
             body.addView(modeSwitchCard)
-
             var i = 0
             while (i < realSnakeSpeciesList.size) {
                 val pairRow = LinearLayout(this).apply {
@@ -711,11 +724,9 @@ speedTopText.text = "SPD $spdText"
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.TOP
                 }
-
                 val leftCard = buildRealLevelBoxCard(i)
                 (leftCard.layoutParams as LinearLayout.LayoutParams).rightMargin = dp(4)
                 pairRow.addView(leftCard)
-
                 if (i + 1 < realSnakeSpeciesList.size) {
                     val rightCard = buildRealLevelBoxCard(i + 1)
                     (rightCard.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(4)
@@ -723,7 +734,6 @@ speedTopText.text = "SPD $spdText"
                 } else {
                     pairRow.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f) })
                 }
-
                 body.addView(pairRow)
                 i += 2
             }
@@ -736,7 +746,6 @@ speedTopText.text = "SPD $spdText"
         val completed = prefs.getBoolean("realSpDone_$idx", false)
         val isCurrentPlaying = playMode == PlayMode.REAL_30 && currentRealSpeciesIdx == idx
         val coinCost = realSnakeUnlockCoinCost(sp.id)
-
         val card = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             orientation = LinearLayout.VERTICAL
@@ -746,13 +755,11 @@ speedTopText.text = "SPD $spdText"
                 cornerRadius = dp(10).toFloat()
             }
         }
-
         val topRow = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) }
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-
         val swatch = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(6) }
             background = GradientDrawable().apply {
@@ -761,7 +768,6 @@ speedTopText.text = "SPD $spdText"
             }
         }
         topRow.addView(swatch)
-
         topRow.addView(TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             text = "LV ${sp.id}"
@@ -769,7 +775,6 @@ speedTopText.text = "SPD $spdText"
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
         })
-
         val badgeText = when {
             isCurrentPlaying -> "ACTIVE"
             completed -> "DONE"
@@ -791,7 +796,6 @@ speedTopText.text = "SPD $spdText"
             background = makeBoxDrawable(badgeColor, badgeColor, 6f, 0)
         })
         card.addView(topRow)
-
         card.addView(TextView(this).apply {
             text = sp.name
             setTextColor(Color.WHITE)
@@ -799,7 +803,6 @@ speedTopText.text = "SPD $spdText"
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
         })
-
         val startSpdStr = String.format(Locale.US, "%.1f", sp.speed)
         card.addView(TextView(this).apply {
             text = "Goal ${sp.goal} • SPD $startSpdStr"
@@ -807,7 +810,6 @@ speedTopText.text = "SPD $spdText"
             textSize = 8.2f
             setPadding(0, dp(1), 0, dp(4))
         })
-
         val statusLine = when {
             isCurrentPlaying -> "Playing Lv${sp.id}"
             completed -> "Done • Next $coinCost"
@@ -820,7 +822,6 @@ speedTopText.text = "SPD $spdText"
             textSize = 8f
             setPadding(0, 0, 0, dp(6))
         })
-
         val btnLabel = when {
             isCurrentPlaying -> "PLAYING"
             unlocked -> "PLAY"
@@ -831,7 +832,6 @@ speedTopText.text = "SPD $spdText"
             unlocked -> "#22c55e"
             else -> "#f59e0b"
         }
-
         card.addView(Button(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30))
             text = btnLabel
@@ -858,7 +858,6 @@ speedTopText.text = "SPD $spdText"
                 }
             }
         })
-
         return card
     }
 
@@ -870,7 +869,6 @@ speedTopText.text = "SPD $spdText"
         val curRealNo = currentRealSpeciesIdx + 1
         val curRealSp = realSnakeSpeciesList[currentRealSpeciesIdx.coerceIn(0, realSnakeSpeciesList.lastIndex)]
         val curRealBest = realSnakeModeView.getSavedBestForSpecies(currentRealSpeciesIdx)
-
         showPanel(title = "Settings", source = source) { body ->
             body.addView(
                 settingsController.buildSettingsContent(
@@ -880,7 +878,7 @@ speedTopText.text = "SPD $spdText"
                     studioName = GameData.STUDIO,
                     developerName = GameData.DEVELOPER,
                     coins = coins,
-                    highScore = highScore,
+                    highScore = getHiForLevel(currentLevel),
                     currentLevel = currentLevel,
                     classicUnlocked = classicMaxLv,
                     realLevelNo = curRealNo,
@@ -908,14 +906,12 @@ speedTopText.text = "SPD $spdText"
                 textSize = 10f
                 setPadding(dp(4), 0, dp(4), dp(8))
             })
-
             for (lv in 1..15) {
                 val cfg = GameData.safeLevel(lv)
                 val fullModel = GameData.safeFull(cfg.full)
                 val cost = GameData.levelCosts[lv - 1]
                 val unlocked = isLevelUnlocked(lv)
                 val isCurrent = playMode == PlayMode.CLASSIC_15 && currentLevel == lv
-
                 val card = LinearLayout(this).apply {
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                         bottomMargin = dp(8)
@@ -930,7 +926,6 @@ speedTopText.text = "SPD $spdText"
                         if (isCurrent) 1 else 0
                     )
                 }
-
                 val infoCol = LinearLayout(this).apply {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     orientation = LinearLayout.VERTICAL
@@ -952,7 +947,6 @@ speedTopText.text = "SPD $spdText"
                     textSize = 10f
                 })
                 card.addView(infoCol)
-
                 val actionBtn = Button(this).apply {
                     text = when {
                         isCurrent -> "PLAYING"
@@ -1024,7 +1018,6 @@ speedTopText.text = "SPD $spdText"
                 textSize = 10f
                 setPadding(dp(4), 0, dp(4), dp(8))
             })
-
             val tabBar = HorizontalScrollView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(10)
@@ -1041,13 +1034,17 @@ speedTopText.text = "SPD $spdText"
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(if (selected) Color.BLACK else Color.parseColor("#cbd5e1"))
                     setPadding(dp(12), 0, dp(12), 0)
-                    background = makeBoxDrawable(if (selected) "#38bdf8" else "#182032", if (selected) "#38bdf8" else "#182032", 16f, 0)
+                    background = makeBoxDrawable(
+                        if (selected) "#38bdf8" else "#182032",
+                        if (selected) "#38bdf8" else "#182032",
+                        16f,
+                        0
+                    )
                     setOnClickListener { openShopPanel(index, source) }
                 })
             }
             tabBar.addView(tabRow)
             body.addView(tabBar)
-
             when (activeTab) {
                 0 -> GameData.foodItems.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("fP", idx) || idx == 0
@@ -1143,7 +1140,6 @@ speedTopText.text = "SPD $spdText"
         panelContainer.removeAllViews()
         panelContainer.visibility = View.VISIBLE
         panelContainer.setBackgroundColor(Color.TRANSPARENT)
-
         val panelBgHex = when (themeId) {
             "midnight" -> "#0b192c"
             "slate" -> "#1f2a44"
@@ -1157,7 +1153,6 @@ speedTopText.text = "SPD $spdText"
             isClickable = true
             isFocusable = true
         }
-
         val header = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.HORIZONTAL
@@ -1180,12 +1175,10 @@ speedTopText.text = "SPD $spdText"
             typeface = Typeface.DEFAULT_BOLD
         })
         sheet.addView(header)
-
         sheet.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { bottomMargin = dp(8) }
             setBackgroundColor(Color.parseColor("#1f293d"))
         })
-
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             setPadding(dp(10), dp(2), dp(10), dp(8))
@@ -1197,7 +1190,6 @@ speedTopText.text = "SPD $spdText"
         populate(contentCol)
         scroll.addView(contentCol)
         sheet.addView(scroll)
-
         panelContainer.addView(sheet)
     }
 
@@ -1208,7 +1200,6 @@ speedTopText.text = "SPD $spdText"
         panelContainer.removeAllViews()
         gameView.invalidate()
         realSnakeModeView.invalidate()
-
         val sourceToRestore = lastDrawerSource
         lastDrawerSource = DrawerSource.NONE
         if (returnToDrawer) {
@@ -1239,7 +1230,6 @@ speedTopText.text = "SPD $spdText"
         gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn)
         gameView.applyTheme(currentLevel, selectedFood, selectedBody, selectedFull, selectedHead)
         realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
-
         if (playMode == PlayMode.REAL_30) {
             val sp = realSnakeModeView.getCurrentSpecies()
             val savedBest = realSnakeModeView.getSavedBestForCurrentSpecies()
@@ -1248,7 +1238,7 @@ speedTopText.text = "SPD $spdText"
             speedTopText.text = "SPD $spdStr"
             canvasFrame.background = makeBoxDrawable(formatHex(sp.bg1), formatHex(sp.c1), 12f, 2)
         } else {
-            scoreLvTopText.text = "SCORE ${gameView.getCurrentScore()} • LV $currentLevel • HI $highScore"
+            scoreLvTopText.text = "SCORE ${gameView.getCurrentScore()} • LV $currentLevel • HI ${getHiForLevel(currentLevel)}"
             speedTopText.text = "SPEED ${gameView.getSpeedMs()}ms"
             canvasFrame.background = makeBoxDrawable("#000000", "#00ffff", 12f, 2)
         }
@@ -1289,6 +1279,28 @@ speedTopText.text = "SPD $spdText"
         settingsController.release()
         gameView.stopLoop()
         realSnakeModeView.stopLoop()
+    }
+
+    private fun makeStyledDirButton(
+        label: String,
+        fillHex: String,
+        strokeHex: String,
+        textHex: String,
+        cornerRadiusDp: Float,
+        rotationDeg: Float,
+        onClick: () -> Unit
+    ): Button {
+        return Button(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(56))
+            text = label
+            textSize = 21f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(textHex))
+            setPadding(0, 0, 0, 0)
+            rotation = rotationDeg
+            background = makeBoxDrawable(fillHex, strokeHex, cornerRadiusDp, 2)
+            setOnClickListener { onClick() }
+        }
     }
 
     private fun makeControlButton(label: String, isOk: Boolean, onClick: () -> Unit): Button {
@@ -1334,20 +1346,17 @@ speedTopText.text = "SPD $spdText"
                 setColor(Color.parseColor(if (equipped) "#17273b" else "#151d2e"))
                 cornerRadius = dp(10).toFloat()
             }
-
             val dot = View(this@MainActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(8) }
                 background = makeBoxDrawable(colorHex, colorHex, 6f, 0)
             }
             addView(dot)
-
             addView(TextView(this@MainActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = title
                 setTextColor(Color.WHITE)
                 textSize = 10f
             })
-
             val btnLabel = when {
                 equipped -> "EQUIPPED"
                 unlocked -> "USE"
@@ -1358,7 +1367,6 @@ speedTopText.text = "SPD $spdText"
                 unlocked -> "#facc15"
                 else -> "#38bdf8"
             }
-
             addView(Button(this@MainActivity).apply {
                 text = btnLabel
                 setTextColor(Color.BLACK)
