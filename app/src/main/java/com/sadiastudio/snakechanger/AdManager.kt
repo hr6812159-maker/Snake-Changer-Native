@@ -51,6 +51,7 @@ class AdManager(private val activity: Activity) {
         if (isDestroyed || activity.isFinishing) return
         isLoadingFinished = true
         topBannerView?.visibility = View.VISIBLE
+        topBannerView?.bringToFront()
         if (!hasTriggeredTopAd) {
             triggerTopBannerAd()
         }
@@ -68,6 +69,7 @@ class AdManager(private val activity: Activity) {
 
         if (topBannerView != null) {
             topBannerView?.visibility = if (isLoadingFinished) View.VISIBLE else View.GONE
+            topBannerView?.bringToFront()
             return
         }
 
@@ -82,8 +84,9 @@ class AdManager(private val activity: Activity) {
         try {
             val banner = Banner(activity).apply {
                 visibility = if (isLoadingFinished) View.VISIBLE else View.GONE
+                minimumHeight = dp(50)
                 layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 ).apply {
@@ -92,6 +95,7 @@ class AdManager(private val activity: Activity) {
             }
             topBannerView = banner
             rootGroup.addView(banner)
+            banner.bringToFront()
             banner.loadAd()
         } catch (_: Throwable) {
             hasTriggeredTopAd = false
@@ -126,7 +130,7 @@ class AdManager(private val activity: Activity) {
             val timeoutRunnable = Runnable { proceedOnce() }
             handler.postDelayed(timeoutRunnable, 8000L)
 
-            rewardedAd.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
+            rewardedAd.loadAd(StartAppAd.AdMode.AUTOMATIC, object : AdEventListener {
                 override fun onReceiveAd(ad: Ad) {
                     handler.removeCallbacks(timeoutRunnable)
                     if (isDestroyed || activity.isFinishing) {
