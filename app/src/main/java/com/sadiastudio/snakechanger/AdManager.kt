@@ -17,7 +17,7 @@ import com.startapp.sdk.adsbase.adlisteners.VideoListener
 class AdManager(private val activity: Activity) {
 
     companion object {
-        const val STARTIO_APP_ID = "205489527"
+        const val STARTIO_APP_ID = "209186654"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -35,13 +35,18 @@ class AdManager(private val activity: Activity) {
     private fun initStartIoSdk() {
         if (isDestroyed || activity.isFinishing || isSdkInitialized) return
         try {
-            StartAppSDK.init(activity, STARTIO_APP_ID, STARTIO_APP_ID)
+            StartAppSDK.initParams(activity.applicationContext, STARTIO_APP_ID)
+                .setReturnAdsEnabled(false)
+                .setCallback {
+                    if (isDestroyed || activity.isFinishing) return@setCallback
+                    isSdkInitialized = true
+                    if (pendingTopBannerRequest) {
+                        pendingTopBannerRequest = false
+                        createAndLoadTopBanner()
+                    }
+                }
+                .init()
             StartAppSDK.setTestAdsEnabled(true)
-            isSdkInitialized = true
-            if (pendingTopBannerRequest) {
-                pendingTopBannerRequest = false
-                createAndLoadTopBanner()
-            }
         } catch (_: Throwable) {
             isSdkInitialized = false
         }
