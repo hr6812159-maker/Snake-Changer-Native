@@ -36,7 +36,6 @@ class AdManager(private val activity: Activity) {
         if (isDestroyed || activity.isFinishing || isSdkInitialized) return
         try {
             StartAppSDK.initParams(activity.applicationContext, STARTIO_APP_ID)
-                .setReturnAdsEnabled(false)
                 .setCallback {
                     if (isDestroyed || activity.isFinishing) return@setCallback
                     isSdkInitialized = true
