@@ -17,7 +17,7 @@ import com.startapp.sdk.adsbase.adlisteners.VideoListener
 class AdManager(private val activity: Activity) {
 
     companion object {
-        const val STARTIO_APP_ID = "209186654"
+        const val STARTIO_APP_ID = "205489527"
     }
 
     private val handler = Handler(Looper.getMainLooper())
