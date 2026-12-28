@@ -36,7 +36,6 @@ class AdManager(private val activity: Activity) {
         if (isDestroyed || activity.isFinishing || isSdkInitialized) return
         try {
             StartAppSDK.init(activity, STARTIO_APP_ID, false)
-            StartAppSDK.enableReturnAds(activity, false)
             isSdkInitialized = true
             if (pendingTopBannerRequest) {
                 pendingTopBannerRequest = false
@@ -58,7 +57,7 @@ class AdManager(private val activity: Activity) {
 
     fun triggerTopBannerAd() {
         if (isDestroyed || activity.isFinishing) return
-        val rootGroup: ViewGroup? = activity.findViewById(android.R.id.content) ?: return
+        activity.findViewById<ViewGroup>(android.R.id.content) ?: return
 
         if (!isSdkInitialized) {
             pendingTopBannerRequest = true
@@ -77,7 +76,7 @@ class AdManager(private val activity: Activity) {
 
     private fun createAndLoadTopBanner() {
         if (isDestroyed || activity.isFinishing) return
-        val rootGroup: ViewGroup? = activity.findViewById(android.R.id.content) ?: return
+        val rootGroup: ViewGroup = activity.findViewById(android.R.id.content) ?: return
 
         try {
             val banner = Banner(activity).apply {
@@ -156,17 +155,11 @@ class AdManager(private val activity: Activity) {
     }
 
     fun onResume() {
-        try {
-            StartAppAd.onResume(activity)
-        } catch (_: Throwable) {
-        }
+        // SDK 6.0.0 handles activity lifecycle automatically
     }
 
     fun onPause() {
-        try {
-            StartAppAd.onPause(activity)
-        } catch (_: Throwable) {
-        }
+        // SDK 6.0.0 handles activity lifecycle automatically
     }
 
     fun onDestroy() {
