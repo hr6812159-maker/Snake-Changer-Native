@@ -23,6 +23,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.sadiastudio.snakechanger.AdManager
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.exp
@@ -33,7 +34,8 @@ class SpinWheelController(
     private val context: Context,
     private val prefs: SharedPreferences,
     private val getCurrentCoins: () -> Int,
-    private val onAddCoins: (Int) -> Unit
+    private val onAddCoins: (Int) -> Unit,
+    private val adManager: AdManager? = null
 ) {
     private val uiHandler = Handler(Looper.getMainLooper())
     private var wheelAnimator: ValueAnimator? = null
@@ -482,7 +484,11 @@ class SpinWheelController(
             isBusy = true
             spinBtn.isEnabled = false
             spinBtn.alpha = 0.6f
-            start123()
+            if (adManager != null) {
+                adManager.showSpinRewardedAd { start123() }
+            } else {
+                start123()
+            }
         }
 
         refreshUi()
