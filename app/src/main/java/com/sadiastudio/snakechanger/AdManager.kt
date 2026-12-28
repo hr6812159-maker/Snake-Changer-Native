@@ -17,7 +17,7 @@ import com.startapp.sdk.adsbase.adlisteners.VideoListener
 class AdManager(private val activity: Activity) {
 
     companion object {
-        const val STARTIO_APP_ID = "209186654"
+        const val STARTIO_APP_ID = "205489527"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -35,6 +35,7 @@ class AdManager(private val activity: Activity) {
     private fun initStartIoSdk() {
         if (isDestroyed || activity.isFinishing || isSdkInitialized) return
         try {
+            StartAppSDK.setTestAdsEnabled(true)
             StartAppSDK.initParams(activity.applicationContext, STARTIO_APP_ID)
                 .setCallback {
                     if (isDestroyed || activity.isFinishing) return@setCallback
@@ -45,7 +46,7 @@ class AdManager(private val activity: Activity) {
                     }
                 }
                 .init()
-            StartAppSDK.setTestAdsEnabled(true)
+            isSdkInitialized = true
         } catch (_: Throwable) {
             isSdkInitialized = false
         }
@@ -134,7 +135,7 @@ class AdManager(private val activity: Activity) {
             val timeoutRunnable = Runnable { proceedOnce() }
             handler.postDelayed(timeoutRunnable, 8000L)
 
-            rewardedAd.loadAd(StartAppAd.AdMode.AUTOMATIC, object : AdEventListener {
+            rewardedAd.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
                 override fun onReceiveAd(ad: Ad) {
                     handler.removeCallbacks(timeoutRunnable)
                     if (isDestroyed || activity.isFinishing) {
@@ -164,9 +165,12 @@ class AdManager(private val activity: Activity) {
     }
 
     fun onResume() {
+        topBannerView?.showBanner()
+        if (isLoadingFinished) topBannerView?.visibility = View.VISIBLE
     }
 
     fun onPause() {
+        topBannerView?.hideBanner()
     }
 
     fun onDestroy() {
