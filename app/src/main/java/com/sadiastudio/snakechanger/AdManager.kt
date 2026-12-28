@@ -35,7 +35,8 @@ class AdManager(private val activity: Activity) {
     private fun initStartIoSdk() {
         if (isDestroyed || activity.isFinishing || isSdkInitialized) return
         try {
-            StartAppSDK.init(activity, STARTIO_APP_ID, false)
+            // Start.io SDK 6.0.0-এর সিগনেচার অনুযায়ী দুইটা String আর্গুমেন্ট (App ID, Ad ID/Account ID)
+            StartAppSDK.init(activity, STARTIO_APP_ID, STARTIO_APP_ID)
             isSdkInitialized = true
             if (pendingTopBannerRequest) {
                 pendingTopBannerRequest = false
