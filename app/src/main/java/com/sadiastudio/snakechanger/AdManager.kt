@@ -35,7 +35,7 @@ class AdManager(private val activity: Activity) {
     private fun initStartIoSdk() {
         if (isDestroyed || activity.isFinishing || isSdkInitialized) return
         try {
-            StartAppSDK.init(activity, STARTIO_APP_ID, false)
+            StartAppSDK.init(activity, STARTIO_APP_ID, STARTIO_APP_ID)
             StartAppSDK.setTestAdsEnabled(true)
             isSdkInitialized = true
             if (pendingTopBannerRequest) {
