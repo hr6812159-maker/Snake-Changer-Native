@@ -35,8 +35,8 @@ class AdManager(private val activity: Activity) {
     private fun initStartIoSdk() {
         if (isDestroyed || activity.isFinishing || isSdkInitialized) return
         try {
-            // Start.io SDK 6.0.0-এর সিগনেচার অনুযায়ী দুইটা String আর্গুমেন্ট (App ID, Ad ID/Account ID)
-            StartAppSDK.init(activity, STARTIO_APP_ID, STARTIO_APP_ID)
+            StartAppSDK.init(activity, STARTIO_APP_ID, false)
+            StartAppSDK.setTestAdsEnabled(true)
             isSdkInitialized = true
             if (pendingTopBannerRequest) {
                 pendingTopBannerRequest = false
@@ -124,7 +124,7 @@ class AdManager(private val activity: Activity) {
         try {
             val rewardedAd = StartAppAd(activity)
             val timeoutRunnable = Runnable { proceedOnce() }
-            handler.postDelayed(timeoutRunnable, 3500L)
+            handler.postDelayed(timeoutRunnable, 8000L)
 
             rewardedAd.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
                 override fun onReceiveAd(ad: Ad) {
@@ -156,11 +156,9 @@ class AdManager(private val activity: Activity) {
     }
 
     fun onResume() {
-        // SDK 6.0.0 handles activity lifecycle automatically
     }
 
     fun onPause() {
-        // SDK 6.0.0 handles activity lifecycle automatically
     }
 
     fun onDestroy() {
