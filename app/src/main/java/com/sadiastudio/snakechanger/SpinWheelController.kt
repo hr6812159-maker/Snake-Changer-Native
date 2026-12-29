@@ -47,7 +47,6 @@ class SpinWheelController(
     private val uiHandler = Handler(Looper.getMainLooper())
     private var wheelAnimator: ValueAnimator? = null
     private var countdownRunnable: Runnable? = null
-    private var preSpinRunnable: Runnable? = null
     private var sparkRunnable: Runnable? = null
     private var adDialog: Dialog? = null
     private var adWebView: WebView? = null
@@ -69,8 +68,6 @@ class SpinWheelController(
         wheelAnimator = null
         countdownRunnable?.let { uiHandler.removeCallbacks(it) }
         countdownRunnable = null
-        preSpinRunnable?.let { uiHandler.removeCallbacks(it) }
-        preSpinRunnable = null
         sparkRunnable?.let { uiHandler.removeCallbacks(it) }
         sparkRunnable = null
         uiHandler.removeCallbacksAndMessages(null)
@@ -333,6 +330,8 @@ class SpinWheelController(
         }
 
         fun actuallySpin() {
+            if (spinStarted) return
+            spinStarted = true
             resultText.setTextColor(Color.parseColor("#00ff88"))
             resultText.text = "Spinning..."
             resultText.textSize = 12.5f
@@ -372,34 +371,14 @@ class SpinWheelController(
             }
         }
 
-        fun start123() {
-            if (spinStarted) return
-            spinStarted = true
-            preSpinRunnable?.let { uiHandler.removeCallbacks(it) }
-            val counts = listOf("1...", "2...", "3...")
-            var i = 0
-            resultText.setTextColor(Color.CYAN)
-            resultText.textSize = 16f
-            val runn = object : Runnable {
-                override fun run() {
-                    if (i < counts.size) {
-                        resultText.text = counts[i]; i++; preSpinRunnable = this; uiHandler.postDelayed(this, 550L)
-                    } else {
-                        preSpinRunnable = null; resultText.textSize = 12.5f; actuallySpin()
-                    }
-                }
-            }
-            runn.run()
-        }
-
         fun showMonetagAdThenSpin() {
             val act = context as? Activity
-            if (act == null || act.isFinishing || act.isDestroyed) { start123(); return }
+            if (act == null || act.isFinishing || act.isDestroyed) { actuallySpin(); return }
             var proceeded = false
             fun proceedOnce() {
                 if (proceeded) return
                 proceeded = true
-                uiHandler.post { start123() }
+                uiHandler.post { actuallySpin() }
             }
             val dialog = Dialog(act)
             adDialog = dialog
@@ -431,11 +410,18 @@ class SpinWheelController(
             }
             adWebView = webView
             val closeBtn = TextView(context).apply {
-                text = "✕"; textSize = 22f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                setBackgroundColor(Color.parseColor("#DD000000")); setPadding(28, 14, 28, 14); visibility = View.GONE
+                text = "8"
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                setBackgroundColor(Color.parseColor("#DD000000"))
+                setPadding(28, 14, 28, 14)
+                isEnabled = false
                 setOnClickListener {
-                    try { webView.stopLoading(); webView.destroy() } catch (_: Exception) {}
-                    dialog.dismiss(); proceedOnce()
+                    try { webView.stopLoading() } catch (_: Exception) {}
+                    dialog.dismiss()
+                    proceedOnce()
                 }
             }
             container.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -444,13 +430,33 @@ class SpinWheelController(
             dialog.setCancelable(false)
             dialog.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
             dialog.setOnDismissListener {
-                try { webView.destroy() } catch (_: Exception) {}
+                try {
+                    webView.stopLoading()
+                    webView.destroy()
+                } catch (_: Exception) {
+                }
                 if (adWebView === webView) adWebView = null
                 if (adDialog === dialog) adDialog = null
             }
             dialog.show()
-            uiHandler.postDelayed({ closeBtn.visibility = View.VISIBLE }, 3000L)
-            uiHandler.postDelayed({ if (dialog.isShowing) { dialog.dismiss(); proceedOnce() } }, 15000L)
+            var remain = 8
+            val countTick = object : Runnable {
+                override fun run() {
+                    if (!dialog.isShowing) return
+                    remain--
+                    if (remain <= 0) {
+                        closeBtn.text = "✕ CLOSE"
+                        closeBtn.textSize = 18f
+                        closeBtn.isEnabled = true
+                        closeBtn.setBackgroundColor(Color.parseColor("#FF2D55"))
+                    } else {
+                        closeBtn.text = "$remain"
+                        uiHandler.postDelayed(this, 1000L)
+                    }
+                }
+            }
+            uiHandler.postDelayed(countTick, 1000L)
+            uiHandler.postDelayed({ if (dialog.isShowing) { dialog.dismiss(); proceedOnce() } }, 20000L)
         }
 
         spinBtn.setOnClickListener {
