@@ -8,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.startapp.sdk.ads.banner.*
-import com.sadiastudio.snakechanger.R
 import com.startapp.sdk.adsbase.Ad
 import com.startapp.sdk.adsbase.StartAppAd
 import com.startapp.sdk.adsbase.StartAppSDK
@@ -24,18 +23,21 @@ class AdManager(private val activity: Activity) {
     private val handler = Handler(Looper.getMainLooper())
     private var bannerView: View? = null
     private var isSdkInitialized = false
+    private var isInitInProgress = false
     private var isLoadingFinished = false
-    private var hasTriggeredTopAd = false
     private var pendingTopBannerRequest = false
     private var pendingSpinCallback: (() -> Unit)? = null
     private var isDestroyed = false
 
     private fun initStartIoSdk() {
-        if (isDestroyed || activity.isFinishing || isSdkInitialized) return
+        if (isDestroyed || activity.isFinishing) return
+        if (isSdkInitialized || isInitInProgress) return
+        isInitInProgress = true
         try {
             StartAppSDK.setTestAdsEnabled(true)
             StartAppSDK.initParams(activity.applicationContext, STARTIO_APP_ID)
                 .setCallback {
+                    isInitInProgress = false
                     if (isDestroyed || activity.isFinishing) return@setCallback
                     isSdkInitialized = true
                     if (pendingTopBannerRequest) {
@@ -49,6 +51,7 @@ class AdManager(private val activity: Activity) {
                 }
                 .init()
         } catch (_: Throwable) {
+            isInitInProgress = false
             isSdkInitialized = false
         }
     }
@@ -56,8 +59,8 @@ class AdManager(private val activity: Activity) {
     fun onLoadingFinished() {
         if (isDestroyed || activity.isFinishing) return
         isLoadingFinished = true
+        pendingTopBannerRequest = true
         initStartIoSdk()
-        if (!hasTriggeredTopAd) triggerTopBannerAd()
     }
 
     fun triggerTopBannerAd() {
@@ -68,12 +71,11 @@ class AdManager(private val activity: Activity) {
             return
         }
         if (bannerView != null) return
-        hasTriggeredTopAd = true
         loadTopBanner()
     }
 
     private fun loadTopBanner() {
-        if (isDestroyed || activity.isFinishing) return
+        if (isDestroyed || activity.isFinishing || bannerView != null) return
         val rootGroup: ViewGroup = activity.findViewById(android.R.id.content) ?: return
         try {
             BannerRequest(activity.applicationContext)
@@ -83,7 +85,9 @@ class AdManager(private val activity: Activity) {
                         if (isDestroyed || activity.isFinishing) return@post
                         if (creator == null) {
                             android.util.Log.d("AdManager", "Banner error: $error")
-                            hasTriggeredTopAd = false
+                            handler.postDelayed({
+                                if (!isDestroyed && bannerView == null) loadTopBanner()
+                            }, 2000L)
                             return@post
                         }
                         try {
@@ -98,12 +102,16 @@ class AdManager(private val activity: Activity) {
                             rootGroup.addView(adView)
                             adView.bringToFront()
                         } catch (_: Throwable) {
-                            hasTriggeredTopAd = false
+                            handler.postDelayed({
+                                if (!isDestroyed && bannerView == null) loadTopBanner()
+                            }, 2000L)
                         }
                     }
                 }
         } catch (_: Throwable) {
-            hasTriggeredTopAd = false
+            handler.postDelayed({
+                if (!isDestroyed && bannerView == null) loadTopBanner()
+            }, 2000L)
         }
     }
 
@@ -165,9 +173,8 @@ class AdManager(private val activity: Activity) {
     }
 
     fun onResume() {
-        if (bannerView == null && isLoadingFinished) {
-            hasTriggeredTopAd = false
-            triggerTopBannerAd()
+        if (bannerView == null && isLoadingFinished && isSdkInitialized) {
+            loadTopBanner()
         }
         bannerView?.visibility = if (isLoadingFinished) View.VISIBLE else View.GONE
     }
