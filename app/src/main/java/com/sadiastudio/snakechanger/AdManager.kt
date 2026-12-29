@@ -28,9 +28,7 @@ class AdManager(private val activity: Activity) {
     private var pendingTopBannerRequest = false
     private var isDestroyed = false
 
-    init {
-        initStartIoSdk()
-    }
+    // init ব্লক নাই - Loading এর ভিতরে SDK চালু হবে না
 
     private fun initStartIoSdk() {
         if (isDestroyed || activity.isFinishing || isSdkInitialized) return
@@ -55,10 +53,8 @@ class AdManager(private val activity: Activity) {
     fun onLoadingFinished() {
         if (isDestroyed || activity.isFinishing) return
         isLoadingFinished = true
-        bannerView?.visibility = View.VISIBLE
-        if (!hasTriggeredTopAd) {
-            triggerTopBannerAd()
-        }
+        initStartIoSdk()
+        if (!hasTriggeredTopAd) triggerTopBannerAd()
     }
 
     fun triggerTopBannerAd() {
@@ -76,7 +72,6 @@ class AdManager(private val activity: Activity) {
     private fun loadTopBanner() {
         if (isDestroyed || activity.isFinishing) return
         val rootGroup: ViewGroup = activity.findViewById(android.R.id.content) ?: return
-
         try {
             BannerRequest(activity.applicationContext)
                 .setAdFormat(BannerFormat.BANNER)
@@ -153,6 +148,10 @@ class AdManager(private val activity: Activity) {
     }
 
     fun onResume() {
+        if (bannerView == null && isLoadingFinished) {
+            hasTriggeredTopAd = false
+            triggerTopBannerAd()
+        }
         bannerView?.visibility = if (isLoadingFinished) View.VISIBLE else View.GONE
     }
 
