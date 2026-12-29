@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.startapp.sdk.ads.banner.*
+import com.sadiastudio.snakechanger.R
 import com.startapp.sdk.adsbase.Ad
 import com.startapp.sdk.adsbase.StartAppAd
 import com.startapp.sdk.adsbase.StartAppSDK
@@ -17,7 +18,7 @@ import com.startapp.sdk.adsbase.adlisteners.VideoListener
 class AdManager(private val activity: Activity) {
 
     companion object {
-        const val STARTIO_APP_ID = "205489527"
+        const val STARTIO_APP_ID = "209186654"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -26,9 +27,8 @@ class AdManager(private val activity: Activity) {
     private var isLoadingFinished = false
     private var hasTriggeredTopAd = false
     private var pendingTopBannerRequest = false
+    private var pendingSpinCallback: (() -> Unit)? = null
     private var isDestroyed = false
-
-    // init ব্লক নাই - Loading এর ভিতরে SDK চালু হবে না
 
     private fun initStartIoSdk() {
         if (isDestroyed || activity.isFinishing || isSdkInitialized) return
@@ -42,9 +42,12 @@ class AdManager(private val activity: Activity) {
                         pendingTopBannerRequest = false
                         loadTopBanner()
                     }
+                    pendingSpinCallback?.let { cb ->
+                        pendingSpinCallback = null
+                        showSpinRewardedAd(cb)
+                    }
                 }
                 .init()
-            isSdkInitialized = true
         } catch (_: Throwable) {
             isSdkInitialized = false
         }
@@ -77,7 +80,12 @@ class AdManager(private val activity: Activity) {
                 .setAdFormat(BannerFormat.BANNER)
                 .load { creator: BannerCreator?, error: String? ->
                     handler.post {
-                        if (isDestroyed || activity.isFinishing || creator == null) return@post
+                        if (isDestroyed || activity.isFinishing) return@post
+                        if (creator == null) {
+                            android.util.Log.d("AdManager", "Banner error: $error")
+                            hasTriggeredTopAd = false
+                            return@post
+                        }
                         try {
                             val adView = creator.create(activity.applicationContext, null) ?: return@post
                             bannerView = adView
@@ -104,6 +112,19 @@ class AdManager(private val activity: Activity) {
             onProceedToSpin()
             return
         }
+        if (!isSdkInitialized) {
+            pendingSpinCallback = onProceedToSpin
+            initStartIoSdk()
+            handler.postDelayed({
+                if (pendingSpinCallback != null) {
+                    val cb = pendingSpinCallback
+                    pendingSpinCallback = null
+                    cb?.invoke()
+                }
+            }, 8000L)
+            return
+        }
+
         var proceeded = false
         fun proceedOnce() {
             if (proceeded) return
@@ -112,11 +133,7 @@ class AdManager(private val activity: Activity) {
                 if (!isDestroyed && !activity.isFinishing) onProceedToSpin()
             }
         }
-        if (!isSdkInitialized) {
-            initStartIoSdk()
-            proceedOnce()
-            return
-        }
+
         try {
             val rewardedAd = StartAppAd(activity)
             val timeoutRunnable = Runnable { proceedOnce() }
@@ -162,9 +179,11 @@ class AdManager(private val activity: Activity) {
     fun onDestroy() {
         isDestroyed = true
         pendingTopBannerRequest = false
+        pendingSpinCallback = null
         handler.removeCallbacksAndMessages(null)
         bannerView = null
     }
 
-    private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int =
+        (value * activity.resources.displayMetrics.density).toInt()
 }
