@@ -1,4 +1,4 @@
-package com.sadiastudio.snakechanger
+Package com.sadiastudio.snakechanger
 
 import android.content.Context
 import android.content.Intent
@@ -50,7 +50,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scoreLvTopText: TextView
     private lateinit var speedTopText: TextView
 
-    private var adManager: AdManager? = null
     private var loadingController: SnakeLoadingController? = null
     private var spinWheelController: SpinWheelController? = null
     private lateinit var menuController: MenuController
@@ -81,7 +80,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadSavedState()
-        adManager = AdManager(this)
         initControllers()
         val root = buildRootLayout()
         setContentView(root)
@@ -642,7 +640,6 @@ class MainActivity : AppCompatActivity() {
         val controller = SnakeLoadingController(this) {
             syncAllUi()
             gameView.startNewMatch(autoBegin = false)
-            adManager?.onLoadingFinished()
             try {
                 UpdateChecker.checkForUpdate(this)
             } catch (_: Throwable) {
@@ -1045,8 +1042,7 @@ class MainActivity : AppCompatActivity() {
                 context = this,
                 prefs = prefs,
                 getCurrentCoins = { coins },
-                onAddCoins = { reward -> updateCoins(coins + reward) },
-                adManager = adManager
+                onAddCoins = { reward -> updateCoins(coins + reward) }
             )
             spinWheelController = controller
             body.addView(controller.buildView())
@@ -1311,13 +1307,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        adManager?.onResume()
     }
 
     override fun onPause() {
         super.onPause()
         pauseActiveMode()
-        adManager?.onPause()
     }
 
     override fun onDestroy() {
@@ -1327,7 +1321,6 @@ class MainActivity : AppCompatActivity() {
         spinWheelController?.release()
         menuController.release()
         settingsController.release()
-        adManager?.onDestroy()
         gameView.stopLoop()
         realSnakeModeView.stopLoop()
     }
