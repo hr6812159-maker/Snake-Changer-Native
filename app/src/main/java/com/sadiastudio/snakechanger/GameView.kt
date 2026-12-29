@@ -375,6 +375,7 @@ class GameView @JvmOverloads constructor(
         val h = height.toFloat()
         val lv = curLv.coerceIn(1, 15)
         val tSec = (System.currentTimeMillis() % 600_000L) / 1000.0
+        val tFloat = tSec.toFloat()
         val saver = batterySaverOn
 
         ensureBackgroundShaders(w, h, lv, fallbackBg)
@@ -422,9 +423,11 @@ class GameView @JvmOverloads constructor(
                 if (!saver) {
                     paint.style = Paint.Style.FILL
                     paint.color = Color.argb(75, 235, 248, 255)
+                    val spanW = w + 16f
+                    val spanH = h + 16f
                     for (i in 0 until 14) {
-                        val x = ((i * 73f + (tSec * 14f).toFloat()) % (w + 16f)) - 8f
-                        val y = ((i * 41f + (tSec * 22f).toFloat()) % (h + 16f)) - 8f
+                        val x = (((i * 73f + tFloat * 14f) % spanW) + spanW) % spanW - 8f
+                        val y = (((i * 41f + tFloat * 22f) % spanH) + spanH) % spanH - 8f
                         canvas.drawCircle(x, y, max(1.5f, unit * 0.08f), paint)
                     }
                 }
@@ -464,9 +467,11 @@ class GameView @JvmOverloads constructor(
             }
             10 -> {
                 paint.style = Paint.Style.FILL
+                val maxW = max(1f, w)
+                val maxH = max(1f, h * 0.75f)
                 for (i in 0 until 18) {
-                    val x = (i * 97f) % max(1f, w)
-                    val y = (i * 53f) % max(1f, h * 0.75f)
+                    val x = (i * 97f) % maxW
+                    val y = (i * 53f) % maxH
                     val alpha = if (saver) 90 else (55 + ((sin(tSec * 2.5 + i) + 1.0) * 45)).toInt().coerceIn(20, 150)
                     paint.color = Color.argb(alpha, 245, 250, 255)
                     canvas.drawCircle(x, y, max(1.4f, unit * 0.07f), paint)
@@ -485,9 +490,10 @@ class GameView @JvmOverloads constructor(
                 paint.shader = null
                 if (!saver) {
                     paint.color = Color.argb(85, 255, 175, 70)
+                    val spanH = h + 12f
                     for (i in 0 until 10) {
-                        val x = ((i * 89f + sin(tSec + i).toFloat() * 14f) % w + w) % w
-                        val y = h - (((tSec * 26f + i * 37f) % (h + 12f)))
+                        val x = (((i * 89f + sin(tSec + i).toFloat() * 14f) % w) + w) % w
+                        val y = h - ((((tFloat * 26f + i * 37f) % spanH) + spanH) % spanH)
                         canvas.drawCircle(x, y, max(1.6f, unit * 0.09f), paint)
                     }
                 }
@@ -497,7 +503,7 @@ class GameView @JvmOverloads constructor(
                     paint.style = Paint.Style.STROKE
                     paint.strokeWidth = max(1.2f, unit * 0.06f)
                     paint.color = Color.argb(55, 175, 215, 255)
-                    val offset = ((tSec * 160f) % 40f)
+                    val offset = ((tFloat * 160f) % 40f + 40f) % 40f
                     var x = -offset
                     while (x < w + 40f) {
                         canvas.drawLine(x, 0f, x - 12f, h, paint)
