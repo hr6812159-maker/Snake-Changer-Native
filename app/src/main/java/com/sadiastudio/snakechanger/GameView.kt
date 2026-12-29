@@ -3,6 +3,7 @@ package com.sadiastudio.snakechanger
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -67,12 +68,29 @@ class GameView @JvmOverloads constructor(
     private var soundOn = true
     private var vibOn = true
     private var trailOn = true
+    private var batterySaverOn = false
     private val toneBusy = AtomicBoolean(false)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
     }
+
+    // Reusable drawing helpers for smooth 60fps Canvas rendering
+    private val workRect = RectF()
+    private val workPath = Path()
+    private val subPath = Path()
+    private var cachedBgW = -1f
+    private var cachedBgH = -1f
+    private var cachedBgLv = -1
+    private var cachedBgShader: LinearGradient? = null
+    private var cachedVignetteShader: RadialGradient? = null
+    private val prismColors = intArrayOf(
+        Color.argb(42, 255, 95, 135),
+        Color.argb(42, 255, 215, 95),
+        Color.argb(42, 95, 240, 185),
+        Color.argb(42, 110, 195, 255)
+    )
 
     var onHudChanged: ((score: Int, speedMs: Int, level: Int) -> Unit)? = null
     var onCoinsEarned: ((amount: Int, isSpecial: Boolean) -> Unit)? = null
@@ -95,10 +113,16 @@ class GameView @JvmOverloads constructor(
         resetBoardState(startWaiting = true)
     }
 
-    fun configureSettings(sound: Boolean, vib: Boolean, trailEnabled: Boolean) {
+    fun configureSettings(
+        sound: Boolean,
+        vib: Boolean,
+        trailEnabled: Boolean,
+        batterySaver: Boolean = batterySaverOn
+    ) {
         soundOn = sound
         vibOn = vib
         trailOn = trailEnabled
+        batterySaverOn = batterySaver
         if (!trailOn) {
             trail = mutableListOf()
         }
@@ -111,6 +135,7 @@ class GameView @JvmOverloads constructor(
         bodyIdx = bIdx.coerceIn(0, GameData.bodyItems.size - 1)
         fullIdx = flIdx.coerceIn(0, GameData.fullBodies.size - 1)
         headIdx = hIdx.coerceIn(0, GameData.heads.size - 1)
+        cachedBgLv = -1
         notifyHud()
         invalidate()
     }
@@ -308,17 +333,211 @@ class GameView @JvmOverloads constructor(
         onHudChanged?.invoke(score, getSpeedMs(), curLv)
     }
 
+    private fun ensureBackgroundShaders(w: Float, h: Float, lv: Int, fallbackBg: Int) {
+        if (w != cachedBgW || h != cachedBgH || lv != cachedBgLv) {
+            val (topCol, botCol) = themePaletteForLevel(lv, fallbackBg)
+            cachedBgShader = LinearGradient(0f, 0f, 0f, h, topCol, botCol, Shader.TileMode.CLAMP)
+            cachedVignetteShader = RadialGradient(
+                w * 0.5f,
+                h * 0.5f,
+                max(w, h) * 0.72f,
+                Color.argb(12, 0, 0, 0),
+                Color.argb(115, 0, 0, 0),
+                Shader.TileMode.CLAMP
+            )
+            cachedBgW = w
+            cachedBgH = h
+            cachedBgLv = lv
+        }
+    }
+
+    private fun themePaletteForLevel(lv: Int, fallbackBg: Int): Pair<Int, Int> = when (lv) {
+        1 -> Color.parseColor("#082942") to Color.parseColor("#041322")
+        2 -> Color.parseColor("#0a3b4c") to Color.parseColor("#061d29")
+        3 -> Color.parseColor("#0c4a6e") to Color.parseColor("#5c4d3c")
+        4 -> Color.parseColor("#0b3b2e") to Color.parseColor("#051c16")
+        5 -> Color.parseColor("#114232") to Color.parseColor("#072219")
+        6 -> Color.parseColor("#1e3a5f") to Color.parseColor("#0f1f36")
+        7 -> Color.parseColor("#1b2d45") to Color.parseColor("#0b1320")
+        8 -> Color.parseColor("#4a2511") to Color.parseColor("#241208")
+        9 -> Color.parseColor("#0d2b18") to Color.parseColor("#05140b")
+        10 -> Color.parseColor("#070b24") to Color.parseColor("#131033")
+        11 -> Color.parseColor("#3b150c") to Color.parseColor("#190805")
+        12 -> Color.parseColor("#1b2838") to Color.parseColor("#0d141d")
+        13 -> Color.parseColor("#243b2a") to Color.parseColor("#101f16")
+        14 -> Color.parseColor("#2b2623") to Color.parseColor("#14110f")
+        15 -> Color.parseColor("#1d1633") to Color.parseColor("#0b0a17")
+        else -> fallbackBg to Color.BLACK
+    }
+
+    private fun drawThemeBackground(canvas: Canvas, cellW: Float, cellH: Float, unit: Float, fallbackBg: Int) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val lv = curLv.coerceIn(1, 15)
+        val tSec = (System.currentTimeMillis() % 600_000L) / 1000.0
+        val saver = batterySaverOn
+
+        ensureBackgroundShaders(w, h, lv, fallbackBg)
+
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.shader = cachedBgShader
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+
+        when (lv) {
+            1, 2, 3, 4, 5 -> {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = max(1.5f, h * 0.012f)
+                val shift = if (saver) 0f else (sin(tSec * 1.4) * w * 0.04f).toFloat()
+                for (i in 0..2) {
+                    val y = h * (0.28f + i * 0.22f)
+                    paint.color = Color.argb(42 - i * 8, 140, 235, 255)
+                    workPath.reset()
+                    workPath.moveTo(-w * 0.1f + shift, y)
+                    workPath.quadTo(w * 0.25f + shift, y - h * 0.05f, w * 0.5f + shift, y)
+                    workPath.quadTo(w * 0.75f + shift, y + h * 0.05f, w * 1.1f + shift, y)
+                    canvas.drawPath(workPath, paint)
+                }
+                if (lv == 1 || lv == 5) {
+                    paint.style = Paint.Style.FILL
+                    paint.color = Color.argb(38, 90, 220, 150)
+                    canvas.drawCircle(cellW * 3.4f, h * 0.26f, min(w, h) * 0.14f, paint)
+                }
+            }
+            6, 7 -> {
+                if (lv == 7) {
+                    paint.style = Paint.Style.FILL
+                    paint.color = Color.argb(55, 110, 145, 185)
+                    workPath.reset()
+                    workPath.moveTo(0f, h)
+                    workPath.lineTo(w * 0.25f, h * 0.45f)
+                    workPath.lineTo(w * 0.52f, h * 0.78f)
+                    workPath.lineTo(w * 0.78f, h * 0.42f)
+                    workPath.lineTo(w, h)
+                    workPath.close()
+                    canvas.drawPath(workPath, paint)
+                }
+                if (!saver) {
+                    paint.style = Paint.Style.FILL
+                    paint.color = Color.argb(75, 235, 248, 255)
+                    for (i in 0 until 14) {
+                        val x = ((i * 73f + (tSec * 14f).toFloat()) % (w + 16f)) - 8f
+                        val y = ((i * 41f + (tSec * 22f).toFloat()) % (h + 16f)) - 8f
+                        canvas.drawCircle(x, y, max(1.5f, unit * 0.08f), paint)
+                    }
+                }
+            }
+            8, 14 -> {
+                paint.style = Paint.Style.FILL
+                paint.color = if (lv == 8) Color.argb(55, 215, 140, 65) else Color.argb(55, 120, 108, 98)
+                workPath.reset()
+                workPath.moveTo(0f, h * 0.78f)
+                workPath.quadTo(w * 0.35f, h * 0.56f, w * 0.68f, h * 0.75f)
+                workPath.lineTo(w, h * 0.66f)
+                workPath.lineTo(w, h)
+                workPath.lineTo(0f, h)
+                workPath.close()
+                canvas.drawPath(workPath, paint)
+            }
+            9, 13 -> {
+                paint.style = Paint.Style.FILL
+                if (lv == 13) {
+                    val sun = RadialGradient(
+                        cellW * 3.4f, h * 0.22f, min(w, h) * 0.32f,
+                        Color.argb(70, 255, 235, 150),
+                        Color.TRANSPARENT,
+                        Shader.TileMode.CLAMP
+                    )
+                    paint.shader = sun
+                    canvas.drawRect(0f, 0f, w, h, paint)
+                    paint.shader = null
+                }
+                paint.color = Color.argb(48, 35, 125, 65)
+                val sway = if (saver) 0f else (sin(tSec * 1.1) * 6f).toFloat()
+                for (i in 0 until 8) {
+                    val x = w * (i + 0.5f) / 8f
+                    workRect.set(x - 2f, h - cellH * 0.85f + sway * 0.2f, x + 2f, h)
+                    canvas.drawRect(workRect, paint)
+                }
+            }
+            10 -> {
+                paint.style = Paint.Style.FILL
+                for (i in 0 until 18) {
+                    val x = (i * 97f) % max(1f, w)
+                    val y = (i * 53f) % max(1f, h * 0.75f)
+                    val alpha = if (saver) 90 else (55 + ((sin(tSec * 2.5 + i) + 1.0) * 45)).toInt().coerceIn(20, 150)
+                    paint.color = Color.argb(alpha, 245, 250, 255)
+                    canvas.drawCircle(x, y, max(1.4f, unit * 0.07f), paint)
+                }
+            }
+            11 -> {
+                val glow = RadialGradient(
+                    w * 0.5f, h * 0.95f, max(1f, h * 0.75f),
+                    Color.argb(65, 255, 110, 35),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+                )
+                paint.style = Paint.Style.FILL
+                paint.shader = glow
+                canvas.drawRect(0f, 0f, w, h, paint)
+                paint.shader = null
+                if (!saver) {
+                    paint.color = Color.argb(85, 255, 175, 70)
+                    for (i in 0 until 10) {
+                        val x = ((i * 89f + sin(tSec + i).toFloat() * 14f) % w + w) % w
+                        val y = h - (((tSec * 26f + i * 37f) % (h + 12f)))
+                        canvas.drawCircle(x, y, max(1.6f, unit * 0.09f), paint)
+                    }
+                }
+            }
+            12 -> {
+                if (!saver) {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = max(1.2f, unit * 0.06f)
+                    paint.color = Color.argb(55, 175, 215, 255)
+                    val offset = ((tSec * 160f) % 40f)
+                    var x = -offset
+                    while (x < w + 40f) {
+                        canvas.drawLine(x, 0f, x - 12f, h, paint)
+                        x += 34f
+                    }
+                }
+            }
+            15 -> {
+                paint.style = Paint.Style.STROKE
+                prismColors.forEachIndexed { idx, col ->
+                    paint.color = col
+                    paint.strokeWidth = max(2.5f, unit * 0.18f)
+                    val inset = idx * max(4f, unit * 0.24f)
+                    workRect.set(w * 0.12f + inset, h * 0.25f + inset, w * 0.88f - inset, h * 1.15f)
+                    canvas.drawArc(workRect, 180f, 180f, false, paint)
+                }
+            }
+        }
+
+        // Subtle dark vignette mask so snake and food remain crisp
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.shader = cachedVignetteShader
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
 
         val lvlCfg = GameData.safeLevel(curLv)
         val bgColor = parseColorSafe(lvlCfg.bgHex, Color.BLACK)
-        canvas.drawColor(bgColor)
 
         val cellW = width.toFloat() / cols.toFloat()
         val cellH = height.toFloat() / rows.toFloat()
         val unit = min(cellW, cellH)
+
+        drawThemeBackground(canvas, cellW, cellH, unit, bgColor)
 
         paint.reset()
         paint.isAntiAlias = true
@@ -463,44 +682,41 @@ class GameView @JvmOverloads constructor(
             }
             "star" -> canvas.drawPath(createStarPath(x, y, r * 1.15f, r * 0.52f, 5), paint)
             "diamond" -> {
-                val path = Path().apply {
-                    moveTo(x, y - r * 1.25f)
-                    lineTo(x + r * 1.05f, y)
-                    lineTo(x, y + r * 1.25f)
-                    lineTo(x - r * 1.05f, y)
-                    close()
-                }
-                canvas.drawPath(path, paint)
+                workPath.reset()
+                workPath.moveTo(x, y - r * 1.25f)
+                workPath.lineTo(x + r * 1.05f, y)
+                workPath.lineTo(x, y + r * 1.25f)
+                workPath.lineTo(x - r * 1.05f, y)
+                workPath.close()
+                canvas.drawPath(workPath, paint)
             }
             "heart" -> {
-                val path = Path().apply {
-                    moveTo(x, y + r * 1.1f)
-                    cubicTo(x - r * 1.4f, y + r * 0.1f, x - r * 1.1f, y - r * 1.0f, x, y - r * 0.35f)
-                    cubicTo(x + r * 1.1f, y - r * 1.0f, x + r * 1.4f, y + r * 0.1f, x, y + r * 1.1f)
-                    close()
-                }
-                canvas.drawPath(path, paint)
+                workPath.reset()
+                workPath.moveTo(x, y + r * 1.1f)
+                workPath.cubicTo(x - r * 1.4f, y + r * 0.1f, x - r * 1.1f, y - r * 1.0f, x, y - r * 0.35f)
+                workPath.cubicTo(x + r * 1.1f, y - r * 1.0f, x + r * 1.4f, y + r * 0.1f, x, y + r * 1.1f)
+                workPath.close()
+                canvas.drawPath(workPath, paint)
             }
             "triangle" -> {
-                val path = Path().apply {
-                    moveTo(x, y - r * 1.1f)
-                    lineTo(x + r * 1.1f, y + r * 0.95f)
-                    lineTo(x - r * 1.1f, y + r * 0.95f)
-                    close()
-                }
-                canvas.drawPath(path, paint)
+                workPath.reset()
+                workPath.moveTo(x, y - r * 1.1f)
+                workPath.lineTo(x + r * 1.1f, y + r * 0.95f)
+                workPath.lineTo(x - r * 1.1f, y + r * 0.95f)
+                workPath.close()
+                canvas.drawPath(workPath, paint)
             }
             "square" -> canvas.drawRect(x - r * 0.9f, y - r * 0.9f, x + r * 0.9f, y + r * 0.9f, paint)
             "hexagon" -> {
-                val path = Path()
+                workPath.reset()
                 for (i in 0 until 6) {
                     val ang = i * PI / 3.0
                     val px = x + (cos(ang) * r).toFloat()
                     val py = y + (sin(ang) * r).toFloat()
-                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    if (i == 0) workPath.moveTo(px, py) else workPath.lineTo(px, py)
                 }
-                path.close()
-                canvas.drawPath(path, paint)
+                workPath.close()
+                canvas.drawPath(workPath, paint)
             }
             "moon" -> {
                 canvas.drawCircle(x, y, r, paint)
@@ -508,42 +724,47 @@ class GameView @JvmOverloads constructor(
                 canvas.drawCircle(x + r * 0.42f, y - r * 0.18f, r * 0.82f, paint)
             }
             "drop" -> {
-                val path = Path().apply {
-                    moveTo(x, y - r * 1.15f)
-                    quadTo(x + r * 1.15f, y + r * 0.4f, x, y + r * 1.1f)
-                    quadTo(x - r * 1.15f, y + r * 0.4f, x, y - r * 1.15f)
-                    close()
-                }
-                canvas.drawPath(path, paint)
+                workPath.reset()
+                workPath.moveTo(x, y - r * 1.15f)
+                workPath.quadTo(x + r * 1.15f, y + r * 0.4f, x, y + r * 1.1f)
+                workPath.quadTo(x - r * 1.15f, y + r * 0.4f, x, y - r * 1.15f)
+                workPath.close()
+                canvas.drawPath(workPath, paint)
             }
             "cross" -> {
                 canvas.drawRect(x - r * 0.28f, y - r, x + r * 0.28f, y + r, paint)
                 canvas.drawRect(x - r, y - r * 0.28f, x + r, y + r * 0.28f, paint)
             }
             "crown" -> {
-                val path = Path().apply {
-                    moveTo(x - r, y + r * 0.85f)
-                    lineTo(x - r, y - r * 0.35f)
-                    lineTo(x - r * 0.45f, y + r * 0.2f)
-                    lineTo(x, y - r * 0.95f)
-                    lineTo(x + r * 0.45f, y + r * 0.2f)
-                    lineTo(x + r, y - r * 0.35f)
-                    lineTo(x + r, y + r * 0.85f)
-                    close()
-                }
-                canvas.drawPath(path, paint)
+                workPath.reset()
+                workPath.moveTo(x - r, y + r * 0.85f)
+                workPath.lineTo(x - r, y - r * 0.35f)
+                workPath.lineTo(x - r * 0.45f, y + r * 0.2f)
+                workPath.lineTo(x, y - r * 0.95f)
+                workPath.lineTo(x + r * 0.45f, y + r * 0.2f)
+                workPath.lineTo(x + r, y - r * 0.35f)
+                workPath.lineTo(x + r, y + r * 0.85f)
+                workPath.close()
+                canvas.drawPath(workPath, paint)
             }
-            "chilli" -> canvas.drawOval(RectF(x - r, y - r * 0.5f, x + r, y + r * 0.5f), paint)
+            "chilli" -> {
+                workRect.set(x - r, y - r * 0.5f, x + r, y + r * 0.5f)
+                canvas.drawOval(workRect, paint)
+            }
             "berry" -> {
                 canvas.drawCircle(x - r * 0.38f, y, r * 0.55f, paint)
                 canvas.drawCircle(x + r * 0.38f, y, r * 0.55f, paint)
             }
-            "lemon" -> canvas.drawOval(RectF(x - r * 1.1f, y - r * 0.8f, x + r * 1.1f, y + r * 0.8f), paint)
+            "lemon" -> {
+                workRect.set(x - r * 1.1f, y - r * 0.8f, x + r * 1.1f, y + r * 0.8f)
+                canvas.drawOval(workRect, paint)
+            }
             "rainbow" -> {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = max(2f, r * 0.35f)
                 paint.color = Color.MAGENTA
-                canvas.drawArc(RectF(x - r, y - r, x + r, y + r), 180f, 180f, false, paint)
+                workRect.set(x - r, y - r, x + r, y + r)
+                canvas.drawArc(workRect, 180f, 180f, false, paint)
             }
             else -> canvas.drawCircle(x, y, r, paint)
         }
@@ -635,29 +856,31 @@ class GameView @JvmOverloads constructor(
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = max(1.5f, r * 0.38f)
                 paint.color = color
-                canvas.drawArc(RectF(x - r, y - r * 0.4f, x + r, y + r * 0.8f), 180f, 180f, false, paint)
+                workRect.set(x - r, y - r * 0.4f, x + r, y + r * 0.8f)
+                canvas.drawArc(workRect, 180f, 180f, false, paint)
             }
             "zigzag" -> {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = max(1.5f, r * 0.38f)
                 paint.color = color
-                val p = Path().apply {
-                    moveTo(x - r, y)
-                    lineTo(x, y - r * 0.55f)
-                    lineTo(x + r, y)
-                }
-                canvas.drawPath(p, paint)
+                subPath.reset()
+                subPath.moveTo(x - r, y)
+                subPath.lineTo(x, y - r * 0.55f)
+                subPath.lineTo(x + r, y)
+                canvas.drawPath(subPath, paint)
             }
             "scales" -> {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = max(1.2f, r * 0.3f)
                 paint.color = color
-                canvas.drawArc(RectF(x - r, y - r, x + r, y + r), 0f, 180f, false, paint)
+                workRect.set(x - r, y - r, x + r, y + r)
+                canvas.drawArc(workRect, 0f, 180f, false, paint)
             }
             "camo" -> {
                 paint.style = Paint.Style.FILL
                 paint.color = color
-                canvas.drawOval(RectF(x - r, y - r * 0.65f, x + r, y + r * 0.65f), paint)
+                workRect.set(x - r, y - r * 0.65f, x + r, y + r * 0.65f)
+                canvas.drawOval(workRect, paint)
             }
             "fire" -> {
                 paint.style = Paint.Style.FILL
@@ -728,14 +951,13 @@ class GameView @JvmOverloads constructor(
             "diamondStar" -> {
                 paint.style = Paint.Style.FILL
                 paint.color = dotColor
-                val dPath = Path().apply {
-                    moveTo(x, y - r * 1.2f)
-                    lineTo(x + r * 1.1f, y)
-                    lineTo(x, y + r * 1.2f)
-                    lineTo(x - r * 1.1f, y)
-                    close()
-                }
-                canvas.drawPath(dPath, paint)
+                subPath.reset()
+                subPath.moveTo(x, y - r * 1.2f)
+                subPath.lineTo(x + r * 1.1f, y)
+                subPath.lineTo(x, y + r * 1.2f)
+                subPath.lineTo(x - r * 1.1f, y)
+                subPath.close()
+                canvas.drawPath(subPath, paint)
                 paint.color = centerColor
                 canvas.drawCircle(x, y, max(1.2f, r * 0.28f), paint)
             }
