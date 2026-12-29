@@ -171,7 +171,7 @@ object GameData {
     fun decodeCoins(encoded: String?): Int {
         if (encoded.isNullOrBlank()) return START_COINS
         return try {
-            val decoded = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
+            val decoded = String(Base64.decode(encoded, Base64.NO_WRAP), Charsets.UTF_8)
             if (!decoded.startsWith(COIN_SALT)) return START_COINS
             val numStr = decoded.removePrefix(COIN_SALT)
             numStr.toInt().coerceAtLeast(0)
