@@ -5,7 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.media.AudioAttributes
@@ -38,6 +40,14 @@ class RealSnakeModeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
+
+    private enum class HabitatType {
+        RAINFOREST,
+        DESERT,
+        WETLAND,
+        ROCKY_HIGHLAND,
+        NOCTURNAL_SCRUB
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private var isRunning = false
@@ -101,6 +111,15 @@ class RealSnakeModeView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
 
+    // Reusable habitat cache for smooth rendering
+    private val workPath = Path()
+    private val workRect = RectF()
+    private var cachedBgW = -1f
+    private var cachedBgH = -1f
+    private var cachedBgIdx = -1
+    private var cachedBgShader: LinearGradient? = null
+    private var cachedVignetteShader: RadialGradient? = null
+
     var onHudChanged: ((score: Int, eaten: Int, goal: Int, speciesNo: Int, speciesName: String, currentSpeed: Float) -> Unit)? = null
     var onCoinsEarned: ((amount: Int, isSpecial: Boolean) -> Unit)? = null
     var onGameOver: ((finalScore: Int, speciesNo: Int) -> Unit)? = null
@@ -155,6 +174,7 @@ class RealSnakeModeView @JvmOverloads constructor(
 
     fun selectSpecies(index: Int, autoBegin: Boolean = false) {
         speciesIndex = index.coerceIn(0, realSnakeSpeciesList.lastIndex)
+        cachedBgIdx = -1
         startNewMatch(autoBegin = autoBegin)
     }
 
@@ -399,43 +419,205 @@ class RealSnakeModeView @JvmOverloads constructor(
         onHudChanged?.invoke(score, bestProgress, sp.goal, sp.id, sp.name, getActiveSpeed())
     }
 
+    private fun habitatForSpecies(idx: Int, sp: Species): HabitatType {
+        val lower = sp.name.lowercase(Locale.US)
+        return when {
+            lower.contains("sea") || lower.contains("water") || lower.contains("anaconda") || lower.contains("moccasin") ->
+                HabitatType.WETLAND
+            lower.contains("sand") || lower.contains("rattle") || lower.contains("horned") || lower.contains("sidewinder") || lower.contains("sahara") ->
+                HabitatType.DESERT
+            lower.contains("viper") || lower.contains("bushmaster") || lower.contains("rock") || lower.contains("mountain") ->
+                HabitatType.ROCKY_HIGHLAND
+            lower.contains("mamba") || lower.contains("krait") || lower.contains("night") || lower.contains("taipan") ->
+                HabitatType.NOCTURNAL_SCRUB
+            else -> when (idx % 5) {
+                0 -> HabitatType.RAINFOREST
+                1 -> HabitatType.DESERT
+                2 -> HabitatType.WETLAND
+                3 -> HabitatType.ROCKY_HIGHLAND
+                else -> HabitatType.NOCTURNAL_SCRUB
+            }
+        }
+    }
+
+    private fun habitatPalette(habitat: HabitatType, sp: Species): Pair<Int, Int> = when (habitat) {
+        HabitatType.RAINFOREST -> Color.parseColor("#182c1d") to Color.parseColor("#0c170f")
+        HabitatType.DESERT -> Color.parseColor("#4a351d") to Color.parseColor("#26190c")
+        HabitatType.WETLAND -> Color.parseColor("#132e33") to Color.parseColor("#08161a")
+        HabitatType.ROCKY_HIGHLAND -> Color.parseColor("#2c2a29") to Color.parseColor("#151414")
+        HabitatType.NOCTURNAL_SCRUB -> Color.parseColor("#151d2b") to Color.parseColor("#090d14")
+    }
+
+    private fun ensureHabitatShaders(w: Float, h: Float, idx: Int, habitat: HabitatType, sp: Species) {
+        if (w != cachedBgW || h != cachedBgH || idx != cachedBgIdx) {
+            val (topCol, botCol) = habitatPalette(habitat, sp)
+            cachedBgShader = LinearGradient(0f, 0f, 0f, h, topCol, botCol, Shader.TileMode.CLAMP)
+            cachedVignetteShader = RadialGradient(
+                w * 0.5f,
+                h * 0.5f,
+                max(w, h) * 0.72f,
+                Color.argb(6, 0, 0, 0),
+                Color.argb(115, 0, 0, 0),
+                Shader.TileMode.CLAMP
+            )
+            cachedBgW = w
+            cachedBgH = h
+            cachedBgIdx = idx
+        }
+    }
+
+    private fun drawNaturalHabitat(canvas: Canvas, w: Float, h: Float, idx: Int, sp: Species) {
+        val habitat = habitatForSpecies(idx, sp)
+        ensureHabitatShaders(w, h, idx, habitat, sp)
+
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.shader = cachedBgShader
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+
+        val tSec = (System.currentTimeMillis() % 600_000L) / 1000.0
+        val tFloat = tSec.toFloat()
+        val saver = batterySaverOn
+
+        when (habitat) {
+            HabitatType.RAINFOREST -> {
+                // Damp leaf litter & root shadows
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(46, 48, 86, 46)
+                for (i in 0 until 10) {
+                    val lx = ((i * 83f + idx * 19f) % max(1f, w))
+                    val ly = ((i * 59f + idx * 13f) % max(1f, h))
+                    workRect.set(lx - 18f, ly - 5f, lx + 18f, ly + 5f)
+                    canvas.drawOval(workRect, paint)
+                }
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2f
+                paint.color = Color.argb(38, 22, 42, 24)
+                for (i in 0 until 4) {
+                    val ry = h * (0.2f + i * 0.22f)
+                    canvas.drawLine(0f, ry, w, ry + 6f, paint)
+                }
+            }
+            HabitatType.DESERT -> {
+                // Wind-blown sand ripples & dry stones
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.6f
+                paint.color = Color.argb(58, 214, 168, 108)
+                val shift = if (saver) 0f else (sin(tSec * 0.7) * 10f).toFloat()
+                for (i in 0 until 5) {
+                    val y = h * (0.18f + i * 0.18f)
+                    workPath.reset()
+                    workPath.moveTo(-20f + shift, y)
+                    workPath.quadTo(w * 0.5f + shift, y - 10f, w + 20f + shift, y)
+                    canvas.drawPath(workPath, paint)
+                }
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(52, 92, 62, 34)
+                for (i in 0 until 7) {
+                    val sx = ((i * 97f + idx * 23f) % max(1f, w))
+                    val sy = ((i * 47f + idx * 17f) % max(1f, h))
+                    canvas.drawCircle(sx, sy, 4f + (i % 3) * 2f, paint)
+                }
+            }
+            HabitatType.WETLAND -> {
+                // Muddy water ripples & mangrove root silhouettes
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.6f
+                paint.color = Color.argb(52, 118, 198, 190)
+                val shift = if (saver) 0f else (cos(tSec * 1.1) * 12f).toFloat()
+                for (i in 0 until 4) {
+                    val y = h * (0.24f + i * 0.2f)
+                    workPath.reset()
+                    workPath.moveTo(0f, y)
+                    workPath.quadTo(w * 0.5f + shift, y + 9f, w, y)
+                    canvas.drawPath(workPath, paint)
+                }
+            }
+            HabitatType.ROCKY_HIGHLAND -> {
+                // Layered granite strata & rock crevices
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(54, 88, 84, 80)
+                for (i in 0 until 4) {
+                    val top = h * (0.16f + i * 0.22f)
+                    canvas.drawRect(0f, top, w, top + 9f, paint)
+                }
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.5f
+                paint.color = Color.argb(45, 22, 20, 20)
+                for (i in 0 until 6) {
+                    val x = ((i * 103f + idx * 29f) % max(1f, w))
+                    canvas.drawLine(x, 0f, x + 26f, h * 0.45f, paint)
+                }
+            }
+            HabitatType.NOCTURNAL_SCRUB -> {
+                // Cool moonlit scrub & subtle drifting dust
+                val moon = RadialGradient(
+                    w * 0.82f, h * 0.2f, min(w, h) * 0.34f,
+                    Color.argb(48, 180, 205, 240),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+                )
+                paint.style = Paint.Style.FILL
+                paint.shader = moon
+                canvas.drawRect(0f, 0f, w, h, paint)
+                paint.shader = null
+                if (!saver) {
+                    paint.color = Color.argb(48, 200, 220, 240)
+                    for (i in 0 until 9) {
+                        val x = (((i * 79f + tFloat * 8f) % (w + 10f)) + (w + 10f)) % (w + 10f) - 5f
+                        val y = ((i * 43f + idx * 11f) % max(1f, h))
+                        canvas.drawCircle(x, y, 2f, paint)
+                    }
+                }
+            }
+        }
+
+        // Subtle vignette so real snake & coins stay high-contrast
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.shader = cachedVignetteShader
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
 
         val sp = getCurrentSpecies()
-        paint.reset()
-        paint.style = Paint.Style.FILL
-        paint.shader = LinearGradient(
-            0f, 0f, 0f, height.toFloat(),
-            sp.bg1, sp.bg2, Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        paint.shader = null
+        val w = width.toFloat()
+        val h = height.toFloat()
 
+        drawNaturalHabitat(canvas, w, h, speciesIndex, sp)
+
+        // Subtle terrain grid
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.2f
-        paint.color = Color.argb(22, 148, 163, 184)
-        val gridStep = max(24f, min(width, height) / 8f)
+        paint.strokeWidth = 1f
+        paint.color = Color.argb(18, 226, 232, 240)
+        val gridStep = max(24f, min(w, h) / 8f)
         var gx = gridStep
-        while (gx < width) {
-            canvas.drawLine(gx, 0f, gx, height.toFloat(), paint)
+        while (gx < w) {
+            canvas.drawLine(gx, 0f, gx, h, paint)
             gx += gridStep
         }
         var gy = gridStep
-        while (gy < height) {
-            canvas.drawLine(0f, gy, width.toFloat(), gy, paint)
+        while (gy < h) {
+            canvas.drawLine(0f, gy, w, gy, paint)
             gy += gridStep
         }
 
+        // Natural border
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 3f
         paint.color = sp.c1
-        canvas.drawRect(1.5f, 1.5f, width.toFloat() - 1.5f, height.toFloat() - 1.5f, paint)
+        canvas.drawRect(1.5f, 1.5f, w - 1.5f, h - 1.5f, paint)
 
         if (trailOn && trailPoints.isNotEmpty()) {
             trailPoints.forEachIndexed { idx, pt ->
@@ -443,19 +625,21 @@ class RealSnakeModeView @JvmOverloads constructor(
                 paint.isAntiAlias = true
                 paint.style = Paint.Style.FILL
                 paint.color = sp.c2
-                paint.alpha = max(18, 95 - idx * 6)
-                canvas.drawCircle(pt.x, pt.y, max(2f, sp.thick * 0.22f), paint)
+                paint.alpha = max(18, 85 - idx * 6)
+                canvas.drawCircle(pt.x, pt.y, max(2f, sp.thick * 0.2f), paint)
             }
         }
 
-        // Normal food coin
+        // Normal food coin with high-contrast rim
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
+        paint.color = Color.argb(65, 255, 255, 255)
+        canvas.drawCircle(foodPos.x, foodPos.y, 14f, paint)
         paint.color = sp.eye
         canvas.drawCircle(foodPos.x, foodPos.y, 10.5f, paint)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.8f
+        paint.strokeWidth = 2f
         paint.color = Color.WHITE
         canvas.drawCircle(foodPos.x, foodPos.y, 10.5f, paint)
         paint.style = Paint.Style.FILL
@@ -467,6 +651,8 @@ class RealSnakeModeView @JvmOverloads constructor(
             paint.reset()
             paint.isAntiAlias = true
             paint.style = Paint.Style.FILL
+            paint.color = Color.argb(75, 255, 220, 80)
+            canvas.drawCircle(spt.x, spt.y, 19f, paint)
             paint.color = Color.parseColor("#ffcc00")
             canvas.drawCircle(spt.x, spt.y, 14f, paint)
             paint.style = Paint.Style.STROKE
@@ -603,7 +789,6 @@ class RealSnakeModeView @JvmOverloads constructor(
                 bgmTrack = track
                 track.play()
 
-                // Unique per-level (0..29) scale, tempo, and melody pattern
                 val baseFreq = 130.81 * 2.0.pow((safeIdx % 12) / 12.0) * (1.0 + (safeIdx / 12) * 0.25)
                 val stepSemitones = listOf(0, 2, 4, 7, 9, 12, 5, 11)
                 val patternLen = 8
@@ -686,9 +871,8 @@ class RealSnakeModeView @JvmOverloads constructor(
     }
 
     private fun buildFunnyLaughCoinNotes(idx: Int): List<Pair<Double, Int>> {
-        // Unique humorous chuckle/giggle/boing contour for each of the 30 species
         val base = 360.0 + ((idx * 37) % 340)
-        val pulses = 3 + (idx % 3) // 3, 4, or 5 giggles
+        val pulses = 3 + (idx % 3)
         val notes = ArrayList<Pair<Double, Int>>(pulses + 1)
         for (p in 0 until pulses) {
             val hop = when ((idx + p) % 4) {
