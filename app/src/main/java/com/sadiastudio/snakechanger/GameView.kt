@@ -25,9 +25,11 @@ import android.view.MotionEvent
 import android.view.View
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -70,6 +72,13 @@ class GameView @JvmOverloads constructor(
     private var trailOn = true
     private var batterySaverOn = false
     private val toneBusy = AtomicBoolean(false)
+
+    // Unique per-level (1..15) procedural BGM controller
+    @Volatile
+    private var bgmActive = false
+    private var bgmThread: Thread? = null
+    private var bgmTrack: AudioTrack? = null
+    private var bgmLevel = -1
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -126,6 +135,7 @@ class GameView @JvmOverloads constructor(
         if (!trailOn) {
             trail = mutableListOf()
         }
+        syncClassicBgmState()
         invalidate()
     }
 
@@ -136,6 +146,9 @@ class GameView @JvmOverloads constructor(
         fullIdx = flIdx.coerceIn(0, GameData.fullBodies.size - 1)
         headIdx = hIdx.coerceIn(0, GameData.heads.size - 1)
         cachedBgLv = -1
+        if (bgmActive && bgmLevel != curLv) {
+            syncClassicBgmState()
+        }
         notifyHud()
         invalidate()
     }
@@ -160,6 +173,7 @@ class GameView @JvmOverloads constructor(
             paused = false
             isGameOver = false
             isRunning = true
+            syncClassicBgmState()
             playTone(420, 90, ToneGenerator.TONE_PROP_BEEP)
             handler.postDelayed(gameRunnable, getSpeedMs().toLong())
         }
@@ -192,6 +206,7 @@ class GameView @JvmOverloads constructor(
         paused = true
         handler.removeCallbacks(gameRunnable)
         isRunning = false
+        stopClassicBgm()
         invalidate()
     }
 
@@ -201,6 +216,7 @@ class GameView @JvmOverloads constructor(
         paused = false
         handler.removeCallbacks(gameRunnable)
         isRunning = true
+        syncClassicBgmState()
         playTone(650, 70, ToneGenerator.TONE_PROP_BEEP)
         notifyHud()
         handler.postDelayed(gameRunnable, getSpeedMs().toLong())
@@ -210,6 +226,7 @@ class GameView @JvmOverloads constructor(
     fun stopLoop() {
         isRunning = false
         handler.removeCallbacks(gameRunnable)
+        stopClassicBgm()
     }
 
     override fun onDetachedFromWindow() {
@@ -319,7 +336,7 @@ class GameView @JvmOverloads constructor(
                 placeSpecialFoodSafe()
             }
             placeNormalFood()
-            playTone(760, 95, ToneGenerator.TONE_PROP_BEEP2)
+            playFunnyClassicCoinSound(curLv)
             vibrate(20)
             onCoinsEarned?.invoke(GameData.FOOD_EARN, false)
         } else {
@@ -331,6 +348,215 @@ class GameView @JvmOverloads constructor(
 
     private fun notifyHud() {
         onHudChanged?.invoke(score, getSpeedMs(), curLv)
+    }
+
+    private fun syncClassicBgmState() {
+        val shouldPlay = soundOn && !batterySaverOn && isRunning && !paused && !waiting && !isGameOver
+        if (!shouldPlay) {
+            stopClassicBgm()
+            return
+        }
+        if (bgmActive && bgmLevel == curLv) return
+        startClassicBgmForLevel(curLv)
+    }
+
+    private fun startClassicBgmForLevel(lv: Int) {
+        stopClassicBgm()
+        val safeLv = lv.coerceIn(1, 15)
+        bgmLevel = safeLv
+        bgmActive = true
+
+        bgmThread = Thread {
+            try {
+                val sampleRate = 22050
+                val minBuf = AudioTrack.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                )
+                if (minBuf <= 0) return@Thread
+
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(max(minBuf, 4096))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+
+                bgmTrack = track
+                track.play()
+
+                // Unique per-level (1..15) scale, tempo, and melody pattern
+                val baseFreq = 146.83 * 2.0.pow((safeLv - 1) / 12.0)
+                val stepSemitones = listOf(0, 3, 5, 7, 10, 12, 8, 2)
+                val stepMs = (230 - (safeLv * 6)).coerceIn(135, 235)
+                val stepSamples = ((sampleRate * stepMs) / 1000.0).toInt().coerceAtLeast(220)
+                val buf = ShortArray(stepSamples)
+                var step = 0
+
+                while (bgmActive && soundOn && !batterySaverOn) {
+                    val semi = stepSemitones[(step + safeLv * 2) % stepSemitones.size] + ((safeLv * 5 + step) % 4)
+                    val noteFreq = (baseFreq * 2.0.pow(semi / 12.0)).coerceIn(110.0, 1050.0)
+                    val bassFreq = (noteFreq * 0.5).coerceIn(60.0, 340.0)
+                    val waveMode = safeLv % 4
+
+                    for (i in 0 until stepSamples) {
+                        val t = i.toDouble() / sampleRate.toDouble()
+                        val env = sin(PI * (i.toDouble() / stepSamples.toDouble())).pow(0.6)
+                        val phase = 2.0 * PI * noteFreq * t
+                        val lead = when (waveMode) {
+                            0 -> sin(phase) * 0.65 + sin(phase * 2.0) * 0.25
+                            1 -> (2.0 * ((phase / (2.0 * PI)) % 1.0) - 1.0) * 0.35 + sin(phase) * 0.55
+                            2 -> (1.0 - 4.0 * abs(((phase / (2.0 * PI)) % 1.0) - 0.5)) * 0.8
+                            else -> sin(phase + sin(2.0 * PI * (noteFreq * 1.5) * t) * 1.0)
+                        }
+                        val bass = sin(2.0 * PI * bassFreq * t) * 0.35
+                        val sample = (lead * 0.55 + bass * 0.45) * env * 0.085
+                        buf[i] = (sample * Short.MAX_VALUE).toInt().toShort()
+                    }
+
+                    if (!bgmActive) break
+                    try {
+                        track.write(buf, 0, buf.size)
+                    } catch (_: Exception) {
+                        break
+                    }
+                    step = (step + 1) % 32
+                }
+            } catch (_: Exception) {
+            } finally {
+                val t = bgmTrack
+                bgmTrack = null
+                if (t != null) {
+                    try {
+                        if (t.playState == AudioTrack.PLAYSTATE_PLAYING) t.stop()
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        t.release()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun stopClassicBgm() {
+        bgmActive = false
+        bgmLevel = -1
+        try {
+            bgmThread?.interrupt()
+        } catch (_: Exception) {
+        }
+        bgmThread = null
+
+        val track = bgmTrack
+        bgmTrack = null
+        if (track != null) {
+            try {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
+            } catch (_: Exception) {
+            }
+            try {
+                track.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun playFunnyClassicCoinSound(lv: Int) {
+        if (!soundOn || !toneBusy.compareAndSet(false, true)) return
+        val safeLv = lv.coerceIn(1, 15)
+        Thread {
+            try {
+                val sampleRate = 22050
+                val base = 340.0 + ((safeLv * 43) % 360)
+                val pulses = 3 + (safeLv % 3)
+                val notes = ArrayList<Pair<Double, Int>>(pulses + 1)
+                for (p in 0 until pulses) {
+                    val hop = when ((safeLv + p) % 4) {
+                        0 -> 1.00
+                        1 -> 1.28
+                        2 -> 1.52
+                        else -> 1.15
+                    }
+                    val dur = (46 + ((safeLv * 13 + p * 19) % 34)).coerceIn(45, 92)
+                    notes.add((base * hop).coerceIn(220.0, 2200.0) to dur)
+                }
+                val tailFreq = (base * if (safeLv % 2 == 0) 1.65 else 0.82).coerceIn(190.0, 2400.0)
+                notes.add(tailFreq to 75)
+
+                val totalMs = notes.sumOf { it.second }
+                val totalSamples = ((sampleRate * totalMs) / 1000.0).toInt().coerceAtLeast(440)
+                val pcm = ShortArray(totalSamples)
+                var cursor = 0
+
+                for ((noteIdx, pair) in notes.withIndex()) {
+                    val (noteFreq, durMs) = pair
+                    val segSamples = ((sampleRate * durMs) / 1000.0).toInt().coerceAtLeast(110)
+                    for (i in 0 until segSamples) {
+                        if (cursor + i >= pcm.size) break
+                        val frac = i.toDouble() / segSamples.toDouble()
+                        val t = i.toDouble() / sampleRate.toDouble()
+                        val env = sin(PI * frac).coerceIn(0.0, 1.0)
+                        val slideFreq = noteFreq * (1.0 + 0.24 * sin(PI * frac) * (if ((safeLv + noteIdx) % 2 == 0) 1.0 else -0.75))
+                        val phase = 2.0 * PI * slideFreq * t
+                        val formant = sin(2.0 * PI * (noteFreq * 2.3) * t) * 0.42
+                        val vibrato = sin(2.0 * PI * (15.0 + (safeLv % 8)) * t) * 0.85
+                        val wave = sin(phase + vibrato) * 0.75 + formant
+                        pcm[cursor + i] = (wave * env * 0.42 * Short.MAX_VALUE).toInt().toShort()
+                    }
+                    cursor += segSamples
+                }
+
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+
+                track.write(pcm, 0, pcm.size)
+                track.play()
+                Thread.sleep(totalMs.toLong() + 40L)
+                track.stop()
+                track.release()
+            } catch (_: Exception) {
+                try {
+                    val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+                    tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 100)
+                    handler.postDelayed({ tg.release() }, 140L)
+                } catch (_: Exception) {
+                }
+            } finally {
+                toneBusy.set(false)
+            }
+        }.start()
     }
 
     private fun ensureBackgroundShaders(w: Float, h: Float, lv: Int, fallbackBg: Int) {
@@ -523,7 +749,6 @@ class GameView @JvmOverloads constructor(
             }
         }
 
-        // Subtle dark vignette mask so snake and food remain crisp
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
@@ -1032,7 +1257,7 @@ class GameView @JvmOverloads constructor(
                 val numSamples = ((sampleRate * durationMs) / 1000.0).toInt().coerceAtLeast(220)
                 val pcm = ShortArray(numSamples)
 
-                val levelSemitoneShift = Math.pow(2.0, (curLv - 1) / 6.0)
+                val levelSemitoneShift = 2.0.pow((curLv - 1) / 6.0)
                 val freq = (baseFreq * levelSemitoneShift).coerceIn(150.0, 2400.0)
                 val useSquareWave = (curLv % 2 == 0)
 
@@ -1089,7 +1314,7 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun vibrate(ms: Long) {
-        if (!vibOn) return
+        if (!vibOn || batterySaverOn) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
