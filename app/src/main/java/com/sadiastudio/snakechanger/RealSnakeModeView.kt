@@ -24,10 +24,13 @@ import android.view.View
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -86,6 +89,13 @@ class RealSnakeModeView @JvmOverloads constructor(
     private var trailPoints: MutableList<PointF> = mutableListOf()
     private val soundBusy = AtomicBoolean(false)
 
+    // Unique per-species procedural BGM controller
+    @Volatile
+    private var bgmActive = false
+    private var bgmThread: Thread? = null
+    private var bgmTrack: AudioTrack? = null
+    private var bgmSpeciesIdx = -1
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -139,6 +149,7 @@ class RealSnakeModeView @JvmOverloads constructor(
         if (!trailOn) {
             trailPoints.clear()
         }
+        syncBgmState()
         invalidate()
     }
 
@@ -156,6 +167,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             isGameOver = false
             levelCompleted = false
             isRunning = true
+            syncBgmState()
             playSpeciesEventSound("start")
             handler.postDelayed(loopRunnable, frameDelayMs())
         }
@@ -189,6 +201,7 @@ class RealSnakeModeView @JvmOverloads constructor(
         paused = true
         isRunning = false
         handler.removeCallbacks(loopRunnable)
+        stopBgm()
         invalidate()
     }
 
@@ -198,6 +211,7 @@ class RealSnakeModeView @JvmOverloads constructor(
         paused = false
         isRunning = true
         handler.removeCallbacks(loopRunnable)
+        syncBgmState()
         playSpeciesEventSound("resume")
         notifyHud()
         handler.postDelayed(loopRunnable, frameDelayMs())
@@ -207,6 +221,7 @@ class RealSnakeModeView @JvmOverloads constructor(
     fun stopLoop() {
         isRunning = false
         handler.removeCallbacks(loopRunnable)
+        stopBgm()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -285,7 +300,6 @@ class RealSnakeModeView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
 
-        // Compensate movement distance for battery saver frame delay so speed stays fair
         val timeScale = frameDelayMs().toFloat() / 16f
         val activeSpd = getActiveSpeed() * timeScale
 
@@ -542,6 +556,155 @@ class RealSnakeModeView @JvmOverloads constructor(
         drawFittedText(canvas, subtitle, width * 0.5f, top + boxH * 0.73f, innerW, max(9.5f, min(width, height) * 0.056f))
     }
 
+    private fun syncBgmState() {
+        val shouldPlay = soundOn && !batterySaverOn && isRunning && !paused && !waiting && !isGameOver && !levelCompleted
+        if (!shouldPlay) {
+            stopBgm()
+            return
+        }
+        if (bgmActive && bgmSpeciesIdx == speciesIndex) return
+        startBgmForSpecies(speciesIndex)
+    }
+
+    private fun startBgmForSpecies(idx: Int) {
+        stopBgm()
+        val safeIdx = idx.coerceIn(0, realSnakeSpeciesList.lastIndex)
+        bgmSpeciesIdx = safeIdx
+        bgmActive = true
+
+        bgmThread = Thread {
+            try {
+                val sampleRate = 22050
+                val minBuf = AudioTrack.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                )
+                if (minBuf <= 0) return@Thread
+
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(max(minBuf, 4096))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+
+                bgmTrack = track
+                track.play()
+
+                // Unique per-level (0..29) scale, tempo, and melody pattern
+                val baseFreq = 130.81 * 2.0.pow((safeIdx % 12) / 12.0) * (1.0 + (safeIdx / 12) * 0.25)
+                val stepSemitones = listOf(0, 2, 4, 7, 9, 12, 5, 11)
+                val patternLen = 8
+                val stepMs = (240 - (safeIdx * 4) % 90).coerceIn(145, 250)
+                val stepSamples = ((sampleRate * stepMs) / 1000.0).toInt().coerceAtLeast(220)
+                val buf = ShortArray(stepSamples)
+                var step = 0
+
+                while (bgmActive && soundOn && !batterySaverOn) {
+                    val semi = stepSemitones[(step + safeIdx * 3) % stepSemitones.size] + ((safeIdx * 7 + step) % 5)
+                    val noteFreq = (baseFreq * 2.0.pow(semi / 12.0)).coerceIn(95.0, 980.0)
+                    val bassFreq = (noteFreq * 0.5).coerceIn(55.0, 320.0)
+                    val waveMode = safeIdx % 4
+
+                    for (i in 0 until stepSamples) {
+                        val t = i.toDouble() / sampleRate.toDouble()
+                        val env = sin(PI * (i.toDouble() / stepSamples.toDouble())).pow(0.65)
+                        val phase = 2.0 * PI * noteFreq * t
+                        val lead = when (waveMode) {
+                            0 -> sin(phase) * 0.7 + sin(phase * 2.0) * 0.2
+                            1 -> (2.0 * ((phase / (2.0 * PI)) % 1.0) - 1.0) * 0.35 + sin(phase) * 0.5
+                            2 -> (1.0 - 4.0 * abs(((phase / (2.0 * PI)) % 1.0) - 0.5)) * 0.8
+                            else -> sin(phase + sin(2.0 * PI * (noteFreq * 1.5) * t) * 1.1)
+                        }
+                        val bass = sin(2.0 * PI * bassFreq * t) * 0.35
+                        val sample = (lead * 0.55 + bass * 0.45) * env * 0.085
+                        buf[i] = (sample * Short.MAX_VALUE).toInt().toShort()
+                    }
+
+                    if (!bgmActive) break
+                    try {
+                        track.write(buf, 0, buf.size)
+                    } catch (_: Exception) {
+                        break
+                    }
+                    step = (step + 1) % (patternLen * 4)
+                }
+            } catch (_: Exception) {
+            } finally {
+                val t = bgmTrack
+                bgmTrack = null
+                if (t != null) {
+                    try {
+                        if (t.playState == AudioTrack.PLAYSTATE_PLAYING) t.stop()
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        t.release()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun stopBgm() {
+        bgmActive = false
+        bgmSpeciesIdx = -1
+        try {
+            bgmThread?.interrupt()
+        } catch (_: Exception) {
+        }
+        bgmThread = null
+
+        val track = bgmTrack
+        bgmTrack = null
+        if (track != null) {
+            try {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
+            } catch (_: Exception) {
+            }
+            try {
+                track.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun buildFunnyLaughCoinNotes(idx: Int): List<Pair<Double, Int>> {
+        // Unique humorous chuckle/giggle/boing contour for each of the 30 species
+        val base = 360.0 + ((idx * 37) % 340)
+        val pulses = 3 + (idx % 3) // 3, 4, or 5 giggles
+        val notes = ArrayList<Pair<Double, Int>>(pulses + 1)
+        for (p in 0 until pulses) {
+            val hop = when ((idx + p) % 4) {
+                0 -> 1.00
+                1 -> 1.26
+                2 -> 1.48
+                else -> 1.12
+            }
+            val dur = (48 + ((idx * 11 + p * 17) % 36)).coerceIn(45, 95)
+            notes.add((base * hop).coerceIn(220.0, 2200.0) to dur)
+        }
+        val tailFreq = (base * if (idx % 2 == 0) 1.62 else 0.85).coerceIn(190.0, 2400.0)
+        notes.add(tailFreq to 75)
+        return notes
+    }
+
     private fun playSpeciesEventSound(event: String) {
         if (!soundOn || !soundBusy.compareAndSet(false, true)) return
         val sp = getCurrentSpecies()
@@ -550,13 +713,11 @@ class RealSnakeModeView @JvmOverloads constructor(
             try {
                 val sampleRate = 22050
                 val speciesSemitone = (idx % 12) * 1.15 + (idx / 12) * 3.5
-                val pitchMul = Math.pow(2.0, speciesSemitone / 12.0)
+                val pitchMul = 2.0.pow(speciesSemitone / 12.0)
 
+                val isFunnyCoin = event == "eat"
                 val notes: List<Pair<Double, Int>> = when (event) {
-                    "eat" -> listOf(
-                        (420.0 * pitchMul).coerceIn(190.0, 2200.0) to 75,
-                        (630.0 * pitchMul).coerceIn(240.0, 2600.0) to 65
-                    )
+                    "eat" -> buildFunnyLaughCoinNotes(idx)
                     "special" -> listOf(
                         (520.0 * pitchMul).coerceIn(220.0, 2100.0) to 70,
                         (780.0 * pitchMul).coerceIn(280.0, 2500.0) to 70,
@@ -582,13 +743,14 @@ class RealSnakeModeView @JvmOverloads constructor(
                     )
                 }
 
-                val rattleTailMs = if (sp.rattle) 140 else 0
+                val rattleTailMs = if (sp.rattle && !isFunnyCoin) 140 else 0
                 val totalMs = notes.sumOf { it.second } + rattleTailMs
                 val totalSamples = ((sampleRate * totalMs) / 1000.0).toInt().coerceAtLeast(440)
                 val pcm = ShortArray(totalSamples)
                 var cursor = 0
 
                 val waveformStyle = when {
+                    isFunnyCoin -> "giggle"
                     sp.rattle -> "rattle"
                     sp.headType == "viper" -> "saw"
                     sp.headType == "cobra" -> "FM"
@@ -597,14 +759,26 @@ class RealSnakeModeView @JvmOverloads constructor(
                     else -> "sine"
                 }
 
-                for ((noteFreq, durMs) in notes) {
+                for ((noteIdx, pair) in notes.withIndex()) {
+                    val (noteFreq, durMs) = pair
                     val segSamples = ((sampleRate * durMs) / 1000.0).toInt().coerceAtLeast(110)
                     for (i in 0 until segSamples) {
                         if (cursor + i >= pcm.size) break
+                        val frac = i.toDouble() / segSamples.toDouble()
                         val t = i.toDouble() / sampleRate.toDouble()
-                        val env = sin(PI * (i.toDouble() / segSamples.toDouble())).coerceIn(0.0, 1.0)
-                        val phase = 2.0 * PI * noteFreq * t
+                        val env = sin(PI * frac).coerceIn(0.0, 1.0)
+                        val slideFreq = if (isFunnyCoin) {
+                            noteFreq * (1.0 + 0.22 * sin(PI * frac) * (if ((idx + noteIdx) % 2 == 0) 1.0 else -0.7))
+                        } else {
+                            noteFreq
+                        }
+                        val phase = 2.0 * PI * slideFreq * t
                         val rawWave = when (waveformStyle) {
+                            "giggle" -> {
+                                val formant = sin(2.0 * PI * (noteFreq * 2.35) * t) * 0.45
+                                val vibrato = sin(2.0 * PI * (16.0 + (idx % 9)) * t) * 0.85
+                                sin(phase + vibrato) * 0.75 + formant
+                            }
                             "rattle" -> {
                                 val clickPhase = ((t * 42.0) % 1.0)
                                 val clickEnv = if (clickPhase < 0.35) exp(-16.0 * (clickPhase / 0.35)) else 0.0
@@ -612,16 +786,16 @@ class RealSnakeModeView @JvmOverloads constructor(
                                 (noise * 0.7 + sin(phase) * 0.3) * clickEnv
                             }
                             "saw" -> {
-                                val frac = (phase / (2.0 * PI)) % 1.0
-                                2.0 * frac - 1.0
+                                val f = (phase / (2.0 * PI)) % 1.0
+                                2.0 * f - 1.0
                             }
                             "FM" -> {
                                 val mod = sin(2.0 * PI * (noteFreq * 2.0) * t) * 2.2
                                 sin(phase + mod)
                             }
                             "triangle" -> {
-                                val frac = (phase / (2.0 * PI)) % 1.0
-                                1.0 - 4.0 * kotlin.math.abs(frac - 0.5)
+                                val f = (phase / (2.0 * PI)) % 1.0
+                                1.0 - 4.0 * abs(f - 0.5)
                             }
                             "square" -> if (sin(phase) >= 0.0) 0.65 else -0.65
                             else -> sin(phase)
