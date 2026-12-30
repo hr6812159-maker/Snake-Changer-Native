@@ -326,7 +326,7 @@ class SettingsController(
 
         root.addView(buildNavRow(
             title = "Rate $gameName",
-            subtitle = "Bonus info: +$rateBonusCoins coins after store release",
+            subtitle = "Open on APKPure (bonus info: +$rateBonusCoins coins)",
             trailingText = "",
             onClick = onRateUsClick
         ))
@@ -334,7 +334,7 @@ class SettingsController(
 
         root.addView(buildNavRow(
             title = "Share $gameName",
-            subtitle = "Share link will be available after store release",
+            subtitle = "apkpure.com/p/com.sadiastudio.snakechanger",
             trailingText = "Share",
             trailingColorHex = "#38bdf8",
             onClick = onShareClick
