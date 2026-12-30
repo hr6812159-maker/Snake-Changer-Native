@@ -3,8 +3,6 @@ package com.sadiastudio.snakechanger.spinwheel
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
-import android.app.Activity
-import android.app.Dialog
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Canvas
@@ -20,14 +18,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
-import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -47,9 +38,8 @@ class SpinWheelController(
     private val uiHandler = Handler(Looper.getMainLooper())
     private var wheelAnimator: ValueAnimator? = null
     private var countdownRunnable: Runnable? = null
+    private var spinCountdownRunnable: Runnable? = null
     private var sparkRunnable: Runnable? = null
-    private var adDialog: Dialog? = null
-    private var adWebView: WebView? = null
     private var resultTextRef: TextView? = null
     private var spinStarted = false
     private var isBusy = false
@@ -68,26 +58,55 @@ class SpinWheelController(
         wheelAnimator = null
         countdownRunnable?.let { uiHandler.removeCallbacks(it) }
         countdownRunnable = null
+        spinCountdownRunnable?.let { uiHandler.removeCallbacks(it) }
+        spinCountdownRunnable = null
         sparkRunnable?.let { uiHandler.removeCallbacks(it) }
         sparkRunnable = null
         uiHandler.removeCallbacksAndMessages(null)
-        try {
-            adWebView?.stopLoading()
-            adWebView?.destroy()
-        } catch (_: Throwable) {
-        }
-        adWebView = null
-        try {
-            if (adDialog?.isShowing == true) adDialog?.dismiss()
-        } catch (_: Throwable) {
-        }
-        adDialog = null
         resultTextRef?.textSize = 12.5f
         spinStarted = false
         isBusy = false
     }
 
     fun release() = stopTimersAndAnimations()
+
+    private fun playTickSound(freqHz: Double = 920.0, durSec: Double = 0.06) {
+        if (!prefs.getBoolean("soundOn", true)) return
+        Thread {
+            var track: AudioTrack? = null
+            try {
+                val rate = 22050
+                val total = (rate * durSec).toInt().coerceAtLeast(1)
+                val buf = ShortArray(total)
+                for (i in 0 until total) {
+                    val t = i.toDouble() / rate
+                    val env = exp(-8.0 * (t / durSec))
+                    val sample = sin(2.0 * Math.PI * freqHz * t) * env
+                    buf[i] = (sample * 18000.0).coerceIn(-32767.0, 32767.0).toInt().toShort()
+                }
+                track = AudioTrack(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                    AudioFormat.Builder()
+                        .setSampleRate(rate)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build(),
+                    buf.size * 2,
+                    AudioTrack.MODE_STATIC,
+                    0
+                )
+                track.write(buf, 0, buf.size)
+                track.play()
+                Thread.sleep((durSec * 1000).toLong() + 30L)
+            } catch (_: Throwable) {
+            } finally {
+                try { track?.stop(); track?.release() } catch (_: Throwable) {}
+            }
+        }.start()
+    }
 
     private fun playRattleSound() {
         if (!prefs.getBoolean("soundOn", true)) return
@@ -112,9 +131,18 @@ class SpinWheelController(
                     buf[i] = (sample * 24000.0).coerceIn(-32767.0, 32767.0).toInt().toShort()
                 }
                 track = AudioTrack(
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
-                    AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
-                    buf.size * 2, AudioTrack.MODE_STATIC, 0
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                    AudioFormat.Builder()
+                        .setSampleRate(rate)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build(),
+                    buf.size * 2,
+                    AudioTrack.MODE_STATIC,
+                    0
                 )
                 track.write(buf, 0, buf.size)
                 track.play()
@@ -371,92 +399,30 @@ class SpinWheelController(
             }
         }
 
-        fun showMonetagAdThenSpin() {
-            val act = context as? Activity
-            if (act == null || act.isFinishing || act.isDestroyed) { actuallySpin(); return }
-            var proceeded = false
-            fun proceedOnce() {
-                if (proceeded) return
-                proceeded = true
-                uiHandler.post { actuallySpin() }
-            }
-            val dialog = Dialog(act)
-            adDialog = dialog
-            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-            val container = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
-            val webView = WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.javaScriptCanOpenWindowsAutomatically = true
-                settings.setSupportMultipleWindows(true)
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                webChromeClient = WebChromeClient()
-                webViewClient = object : WebViewClient() {
-                    override fun onReceivedError(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                        error: WebResourceError?
-                    ) {
-                        super.onReceivedError(view, request, error)
-                        if (request?.isForMainFrame == true) {
-                            dialog.dismiss()
-                            proceedOnce()
-                        }
-                    }
-                }
-                val html = "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"><style>html,body{margin:0;padding:0;background:#000;height:100%;}</style></head><body><script>(function(s){s.dataset.zone='12205081',s.src='https://n6wxm.com/vignette.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script></body></html>"
-                loadDataWithBaseURL("https://n6wxm.com/", html, "text/html", "UTF-8", null)
-            }
-            adWebView = webView
-            val closeBtn = TextView(context).apply {
-                text = "8"
-                textSize = 16f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                typeface = Typeface.DEFAULT_BOLD
-                setBackgroundColor(Color.parseColor("#DD000000"))
-                setPadding(28, 14, 28, 14)
-                isEnabled = false
-                setOnClickListener {
-                    try { webView.stopLoading() } catch (_: Exception) {}
-                    dialog.dismiss()
-                    proceedOnce()
-                }
-            }
-            container.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            container.addView(closeBtn, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { topMargin = 24; rightMargin = 16 })
-            dialog.setContentView(container)
-            dialog.setCancelable(false)
-            dialog.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
-            dialog.setOnDismissListener {
-                try {
-                    webView.stopLoading()
-                    webView.destroy()
-                } catch (_: Exception) {
-                }
-                if (adWebView === webView) adWebView = null
-                if (adDialog === dialog) adDialog = null
-            }
-            dialog.show()
-            var remain = 8
-            val countTick = object : Runnable {
+        fun startCountdownThenSpin() {
+            spinCountdownRunnable?.let { uiHandler.removeCallbacks(it) }
+            var currentCount = 3
+            resultText.setTextColor(Color.parseColor("#ffeb3b"))
+            resultText.textSize = 20f
+            resultText.text = "$currentCount"
+            playTickSound(880.0)
+
+            val step = object : Runnable {
                 override fun run() {
-                    if (!dialog.isShowing) return
-                    remain--
-                    if (remain <= 0) {
-                        closeBtn.text = "✕ CLOSE"
-                        closeBtn.textSize = 18f
-                        closeBtn.isEnabled = true
-                        closeBtn.setBackgroundColor(Color.parseColor("#FF2D55"))
+                    currentCount--
+                    if (currentCount >= 1) {
+                        resultText.text = "$currentCount"
+                        playTickSound(960.0 + (3 - currentCount) * 120.0)
+                        uiHandler.postDelayed(this, 650L)
                     } else {
-                        closeBtn.text = "$remain"
-                        uiHandler.postDelayed(this, 1000L)
+                        spinCountdownRunnable = null
+                        playTickSound(1320.0, 0.11)
+                        actuallySpin()
                     }
                 }
             }
-            uiHandler.postDelayed(countTick, 1000L)
-            uiHandler.postDelayed({ if (dialog.isShowing) { dialog.dismiss(); proceedOnce() } }, 20000L)
+            spinCountdownRunnable = step
+            uiHandler.postDelayed(step, 650L)
         }
 
         spinBtn.setOnClickListener {
@@ -464,10 +430,11 @@ class SpinWheelController(
             val used = prefs.getInt("spin_ad_count", 0)
             val end = prefs.getLong("spin_cooldown_end_ms", 0L)
             if (used >= maxSpinsPerHour && end > now) { refreshUi(true); startCountdown(); return@setOnClickListener }
+            if (isBusy || spinStarted) return@setOnClickListener
             isBusy = true
             spinBtn.isEnabled = false
             spinBtn.alpha = 0.6f
-            showMonetagAdThenSpin()
+            startCountdownThenSpin()
         }
 
         refreshUi()
