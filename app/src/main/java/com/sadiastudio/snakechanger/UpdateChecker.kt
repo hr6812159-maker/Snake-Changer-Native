@@ -9,13 +9,16 @@ import kotlin.concurrent.thread
 
 object UpdateChecker {
 
-    private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/hr6812159-maker/snake-changer-update/refs/heads/main/version.json"
-    private const val FALLBACK_STORE_URL = "https://sadia-studio.itch.io/snake-changer"
+    private const val VERSION_JSON_URL =
+        "https://raw.githubusercontent.com/hr6812159-maker/snake-changer-update/refs/heads/main/version.json"
+    private const val FALLBACK_STORE_URL =
+        "https://apkpure.com/p/com.sadiastudio.snakechanger"
 
     fun checkForUpdate(activity: Activity) {
         thread {
+            var connection: HttpURLConnection? = null
             try {
-                val connection = (URL(VERSION_JSON_URL).openConnection() as HttpURLConnection).apply {
+                connection = (URL(VERSION_JSON_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 6000
                     readTimeout = 6000
@@ -28,11 +31,20 @@ object UpdateChecker {
 
                     val latestVersionCode = json.optInt("latestVersionCode", 0)
                     val title = json.optString("title", "New version available")
+                        .takeIf { it.isNotBlank() && it != "null" }
+                        ?: "New version available"
                     val message = json.optString(
                         "message",
                         "${GameData.GAME_NAME} can be updated."
-                    )
-                    val downloadUrl = json.optString("downloadUrl", FALLBACK_STORE_URL)
+                    ).takeIf { it.isNotBlank() && it != "null" }
+                        ?: "${GameData.GAME_NAME} can be updated."
+
+                    val rawDownloadUrl = json.optString("downloadUrl", FALLBACK_STORE_URL).trim()
+                    val downloadUrl = if (rawDownloadUrl.isEmpty() || rawDownloadUrl == "null") {
+                        FALLBACK_STORE_URL
+                    } else {
+                        rawDownloadUrl
+                    }
 
                     val currentVersionCode = getCurrentVersionCode(activity)
 
@@ -48,9 +60,10 @@ object UpdateChecker {
                         }
                     }
                 }
-                connection.disconnect()
             } catch (_: Exception) {
                 // Keep game running smoothly if offline or request fails
+            } finally {
+                connection?.disconnect()
             }
         }
     }
