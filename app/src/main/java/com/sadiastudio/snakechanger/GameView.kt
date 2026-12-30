@@ -95,10 +95,10 @@ class GameView @JvmOverloads constructor(
     private var cachedBgShader: LinearGradient? = null
     private var cachedVignetteShader: RadialGradient? = null
     private val prismColors = intArrayOf(
-        Color.argb(42, 255, 95, 135),
-        Color.argb(42, 255, 215, 95),
-        Color.argb(42, 95, 240, 185),
-        Color.argb(42, 110, 195, 255)
+        Color.argb(56, 255, 95, 135),
+        Color.argb(56, 255, 215, 95),
+        Color.argb(56, 95, 240, 185),
+        Color.argb(56, 110, 195, 255)
     )
 
     var onHudChanged: ((score: Int, speedMs: Int, level: Int) -> Unit)? = null
@@ -397,7 +397,6 @@ class GameView @JvmOverloads constructor(
                 bgmTrack = track
                 track.play()
 
-                // Unique per-level (1..15) scale, tempo, and melody pattern
                 val baseFreq = 146.83 * 2.0.pow((safeLv - 1) / 12.0)
                 val stepSemitones = listOf(0, 3, 5, 7, 10, 12, 8, 2)
                 val stepMs = (230 - (safeLv * 6)).coerceIn(135, 235)
@@ -567,8 +566,8 @@ class GameView @JvmOverloads constructor(
                 w * 0.5f,
                 h * 0.5f,
                 max(w, h) * 0.72f,
-                Color.argb(12, 0, 0, 0),
-                Color.argb(115, 0, 0, 0),
+                Color.argb(8, 0, 0, 0),
+                Color.argb(105, 0, 0, 0),
                 Shader.TileMode.CLAMP
             )
             cachedBgW = w
@@ -578,21 +577,21 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun themePaletteForLevel(lv: Int, fallbackBg: Int): Pair<Int, Int> = when (lv) {
-        1 -> Color.parseColor("#082942") to Color.parseColor("#041322")
-        2 -> Color.parseColor("#0a3b4c") to Color.parseColor("#061d29")
-        3 -> Color.parseColor("#0c4a6e") to Color.parseColor("#5c4d3c")
-        4 -> Color.parseColor("#0b3b2e") to Color.parseColor("#051c16")
-        5 -> Color.parseColor("#114232") to Color.parseColor("#072219")
-        6 -> Color.parseColor("#1e3a5f") to Color.parseColor("#0f1f36")
-        7 -> Color.parseColor("#1b2d45") to Color.parseColor("#0b1320")
-        8 -> Color.parseColor("#4a2511") to Color.parseColor("#241208")
-        9 -> Color.parseColor("#0d2b18") to Color.parseColor("#05140b")
-        10 -> Color.parseColor("#070b24") to Color.parseColor("#131033")
-        11 -> Color.parseColor("#3b150c") to Color.parseColor("#190805")
-        12 -> Color.parseColor("#1b2838") to Color.parseColor("#0d141d")
-        13 -> Color.parseColor("#243b2a") to Color.parseColor("#101f16")
-        14 -> Color.parseColor("#2b2623") to Color.parseColor("#14110f")
-        15 -> Color.parseColor("#1d1633") to Color.parseColor("#0b0a17")
+        1 -> Color.parseColor("#063b4c") to Color.parseColor("#031924") // Emerald Lagoon
+        2 -> Color.parseColor("#0d3c52") to Color.parseColor("#2e1a38") // Coral Reef
+        3 -> Color.parseColor("#185a7d") to Color.parseColor("#7a5c32") // Golden Beach
+        4 -> Color.parseColor("#144d32") to Color.parseColor("#072115") // Bamboo Grove
+        5 -> Color.parseColor("#0b4a3e") to Color.parseColor("#051e1a") // Jade Temple
+        6 -> Color.parseColor("#1b4f72") to Color.parseColor("#0c2438") // Frost Glacier
+        7 -> Color.parseColor("#243b55") to Color.parseColor("#101a26") // Alpine Peak
+        8 -> Color.parseColor("#6e2c14") to Color.parseColor("#2b1109") // Dune Sunset
+        9 -> Color.parseColor("#173b22") to Color.parseColor("#08170d") // Mossy Canopy
+        10 -> Color.parseColor("#0a0e2b") to Color.parseColor("#1b1038") // Starlight Void
+        11 -> Color.parseColor("#4a1408") to Color.parseColor("#1c0603") // Magma Forge
+        12 -> Color.parseColor("#223142") to Color.parseColor("#0e151f") // Storm Grid
+        13 -> Color.parseColor("#2d4f33") to Color.parseColor("#4d3d23") // Meadow Dawn
+        14 -> Color.parseColor("#382b24") to Color.parseColor("#17110e") // Basalt Canyon
+        15 -> Color.parseColor("#191336") to Color.parseColor("#090717") // Aurora Prism
         else -> fallbackBg to Color.BLACK
     }
 
@@ -614,99 +613,128 @@ class GameView @JvmOverloads constructor(
         paint.shader = null
 
         when (lv) {
-            1, 2, 3, 4, 5 -> {
+            1 -> {
+                // Emerald Lagoon: sand ripples + soft bubbles
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = max(1.5f, h * 0.012f)
-                val shift = if (saver) 0f else (sin(tSec * 1.4) * w * 0.04f).toFloat()
+                paint.strokeWidth = max(1.5f, unit * 0.07f)
+                paint.color = Color.argb(65, 90, 240, 210)
+                val shift = if (saver) 0f else (sin(tSec * 1.3) * w * 0.04f).toFloat()
                 for (i in 0..2) {
-                    val y = h * (0.28f + i * 0.22f)
-                    paint.color = Color.argb(42 - i * 8, 140, 235, 255)
+                    val y = h * (0.35f + i * 0.2f)
                     workPath.reset()
                     workPath.moveTo(-w * 0.1f + shift, y)
-                    workPath.quadTo(w * 0.25f + shift, y - h * 0.05f, w * 0.5f + shift, y)
-                    workPath.quadTo(w * 0.75f + shift, y + h * 0.05f, w * 1.1f + shift, y)
+                    workPath.quadTo(w * 0.3f + shift, y - h * 0.06f, w * 0.6f + shift, y)
+                    workPath.quadTo(w * 0.85f + shift, y + h * 0.06f, w * 1.15f + shift, y)
                     canvas.drawPath(workPath, paint)
                 }
-                if (lv == 1 || lv == 5) {
-                    paint.style = Paint.Style.FILL
-                    paint.color = Color.argb(38, 90, 220, 150)
-                    canvas.drawCircle(cellW * 3.4f, h * 0.26f, min(w, h) * 0.14f, paint)
-                }
             }
-            6, 7 -> {
-                if (lv == 7) {
-                    paint.style = Paint.Style.FILL
-                    paint.color = Color.argb(55, 110, 145, 185)
-                    workPath.reset()
-                    workPath.moveTo(0f, h)
-                    workPath.lineTo(w * 0.25f, h * 0.45f)
-                    workPath.lineTo(w * 0.52f, h * 0.78f)
-                    workPath.lineTo(w * 0.78f, h * 0.42f)
-                    workPath.lineTo(w, h)
-                    workPath.close()
-                    canvas.drawPath(workPath, paint)
-                }
-                if (!saver) {
-                    paint.style = Paint.Style.FILL
-                    paint.color = Color.argb(75, 235, 248, 255)
-                    val spanW = w + 16f
-                    val spanH = h + 16f
-                    for (i in 0 until 14) {
-                        val x = (((i * 73f + tFloat * 14f) % spanW) + spanW) % spanW - 8f
-                        val y = (((i * 41f + tFloat * 22f) % spanH) + spanH) % spanH - 8f
-                        canvas.drawCircle(x, y, max(1.5f, unit * 0.08f), paint)
-                    }
-                }
-            }
-            8, 14 -> {
+            2 -> {
+                // Coral Reef: coral silhouettes at bottom
                 paint.style = Paint.Style.FILL
-                paint.color = if (lv == 8) Color.argb(55, 215, 140, 65) else Color.argb(55, 120, 108, 98)
+                paint.color = Color.argb(72, 235, 105, 125)
+                for (i in 0 until 5) {
+                    val cx = w * (0.12f + i * 0.2f)
+                    workRect.set(cx - unit * 0.35f, h - cellH * 1.1f, cx + unit * 0.35f, h)
+                    canvas.drawRoundRect(workRect, unit * 0.2f, unit * 0.2f, paint)
+                }
+            }
+            3 -> {
+                // Golden Beach: warm shore band + horizon line
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(75, 224, 182, 112)
+                canvas.drawRect(0f, h * 0.72f, w, h, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = max(2f, unit * 0.08f)
+                paint.color = Color.argb(85, 190, 245, 255)
+                canvas.drawLine(0f, h * 0.72f, w, h * 0.72f, paint)
+            }
+            4 -> {
+                // Bamboo Grove: vertical stalks
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(66, 62, 168, 92)
+                for (i in 0 until 7) {
+                    val x = w * (0.08f + i * 0.14f)
+                    canvas.drawRect(x - unit * 0.08f, 0f, x + unit * 0.08f, h, paint)
+                }
+            }
+            5 -> {
+                // Jade Temple: stepped pagoda silhouette
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(64, 24, 128, 108)
+                for (tier in 0..2) {
+                    val tierW = w * (0.44f - tier * 0.09f)
+                    val tierH = h * 0.11f
+                    val top = h * (0.76f - tier * 0.11f)
+                    canvas.drawRect((w - tierW) * 0.5f, top, (w + tierW) * 0.5f, top + tierH, paint)
+                }
+            }
+            6 -> {
+                // Frost Glacier: faceted ice blocks
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(68, 130, 210, 245)
+                workPath.reset()
+                workPath.moveTo(0f, h)
+                workPath.lineTo(w * 0.22f, h * 0.55f)
+                workPath.lineTo(w * 0.45f, h * 0.85f)
+                workPath.lineTo(w * 0.72f, h * 0.52f)
+                workPath.lineTo(w, h)
+                workPath.close()
+                canvas.drawPath(workPath, paint)
+            }
+            7 -> {
+                // Alpine Peak: sharp mountain ridges
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(75, 92, 126, 166)
+                workPath.reset()
+                workPath.moveTo(0f, h)
+                workPath.lineTo(w * 0.28f, h * 0.36f)
+                workPath.lineTo(w * 0.55f, h * 0.72f)
+                workPath.lineTo(w * 0.82f, h * 0.32f)
+                workPath.lineTo(w, h)
+                workPath.close()
+                canvas.drawPath(workPath, paint)
+            }
+            8 -> {
+                // Dune Sunset: sun disc + sweeping dunes
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(85, 255, 165, 65)
+                canvas.drawCircle(w * 0.78f, h * 0.32f, min(w, h) * 0.19f, paint)
+                paint.color = Color.argb(82, 165, 78, 32)
                 workPath.reset()
                 workPath.moveTo(0f, h * 0.78f)
-                workPath.quadTo(w * 0.35f, h * 0.56f, w * 0.68f, h * 0.75f)
-                workPath.lineTo(w, h * 0.66f)
+                workPath.quadTo(w * 0.45f, h * 0.54f, w, h * 0.76f)
                 workPath.lineTo(w, h)
                 workPath.lineTo(0f, h)
                 workPath.close()
                 canvas.drawPath(workPath, paint)
             }
-            9, 13 -> {
+            9 -> {
+                // Mossy Canopy: arching leaf clusters
                 paint.style = Paint.Style.FILL
-                if (lv == 13) {
-                    val sun = RadialGradient(
-                        cellW * 3.4f, h * 0.22f, min(w, h) * 0.32f,
-                        Color.argb(70, 255, 235, 150),
-                        Color.TRANSPARENT,
-                        Shader.TileMode.CLAMP
-                    )
-                    paint.shader = sun
-                    canvas.drawRect(0f, 0f, w, h, paint)
-                    paint.shader = null
-                }
-                paint.color = Color.argb(48, 35, 125, 65)
-                val sway = if (saver) 0f else (sin(tSec * 1.1) * 6f).toFloat()
-                for (i in 0 until 8) {
-                    val x = w * (i + 0.5f) / 8f
-                    workRect.set(x - 2f, h - cellH * 0.85f + sway * 0.2f, x + 2f, h)
-                    canvas.drawRect(workRect, paint)
+                paint.color = Color.argb(66, 48, 128, 66)
+                for (i in 0 until 6) {
+                    val x = w * (0.1f + i * 0.16f)
+                    canvas.drawCircle(x, 0f, unit * 0.85f, paint)
                 }
             }
             10 -> {
+                // Starlight Void: crisp starfield
                 paint.style = Paint.Style.FILL
                 val maxW = max(1f, w)
-                val maxH = max(1f, h * 0.75f)
-                for (i in 0 until 18) {
+                val maxH = max(1f, h * 0.82f)
+                for (i in 0 until 20) {
                     val x = (i * 97f) % maxW
                     val y = (i * 53f) % maxH
-                    val alpha = if (saver) 90 else (55 + ((sin(tSec * 2.5 + i) + 1.0) * 45)).toInt().coerceIn(20, 150)
-                    paint.color = Color.argb(alpha, 245, 250, 255)
-                    canvas.drawCircle(x, y, max(1.4f, unit * 0.07f), paint)
+                    val alpha = if (saver) 115 else (70 + ((sin(tSec * 2.6 + i) + 1.0) * 55)).toInt().coerceIn(35, 180)
+                    paint.color = Color.argb(alpha, 240, 248, 255)
+                    canvas.drawCircle(x, y, max(1.5f, unit * 0.075f), paint)
                 }
             }
             11 -> {
+                // Magma Forge: lava pool + rising embers
                 val glow = RadialGradient(
-                    w * 0.5f, h * 0.95f, max(1f, h * 0.75f),
-                    Color.argb(65, 255, 110, 35),
+                    w * 0.5f, h, max(1f, h * 0.72f),
+                    Color.argb(95, 255, 105, 25),
                     Color.TRANSPARENT,
                     Shader.TileMode.CLAMP
                 )
@@ -715,40 +743,70 @@ class GameView @JvmOverloads constructor(
                 canvas.drawRect(0f, 0f, w, h, paint)
                 paint.shader = null
                 if (!saver) {
-                    paint.color = Color.argb(85, 255, 175, 70)
+                    paint.color = Color.argb(110, 255, 190, 75)
                     val spanH = h + 12f
-                    for (i in 0 until 10) {
+                    for (i in 0 until 12) {
                         val x = (((i * 89f + sin(tSec + i).toFloat() * 14f) % w) + w) % w
-                        val y = h - ((((tFloat * 26f + i * 37f) % spanH) + spanH) % spanH)
+                        val y = h - ((((tFloat * 28f + i * 37f) % spanH) + spanH) % spanH)
                         canvas.drawCircle(x, y, max(1.6f, unit * 0.09f), paint)
                     }
                 }
             }
             12 -> {
+                // Storm Grid: diagonal rain streaks
                 if (!saver) {
                     paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = max(1.2f, unit * 0.06f)
-                    paint.color = Color.argb(55, 175, 215, 255)
-                    val offset = ((tFloat * 160f) % 40f + 40f) % 40f
+                    paint.strokeWidth = max(1.3f, unit * 0.065f)
+                    paint.color = Color.argb(72, 170, 215, 255)
+                    val offset = ((tFloat * 170f) % 42f + 42f) % 42f
                     var x = -offset
-                    while (x < w + 40f) {
-                        canvas.drawLine(x, 0f, x - 12f, h, paint)
-                        x += 34f
+                    while (x < w + 42f) {
+                        canvas.drawLine(x, 0f, x - 14f, h, paint)
+                        x += 36f
                     }
                 }
             }
+            13 -> {
+                // Meadow Dawn: sunbeam + grass blades
+                val sun = RadialGradient(
+                    w * 0.22f, h * 0.18f, min(w, h) * 0.36f,
+                    Color.argb(85, 255, 235, 145),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+                )
+                paint.style = Paint.Style.FILL
+                paint.shader = sun
+                canvas.drawRect(0f, 0f, w, h, paint)
+                paint.shader = null
+                paint.color = Color.argb(66, 56, 148, 72)
+                for (i in 0 until 10) {
+                    val x = w * (i + 0.5f) / 10f
+                    canvas.drawRect(x - 2f, h - cellH * 0.9f, x + 2f, h, paint)
+                }
+            }
+            14 -> {
+                // Basalt Canyon: terraced rock strata
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(72, 118, 96, 84)
+                for (i in 0 until 3) {
+                    val top = h * (0.58f + i * 0.14f)
+                    canvas.drawRect(0f, top, w, top + h * 0.06f, paint)
+                }
+            }
             15 -> {
+                // Aurora Prism: layered northern light arcs
                 paint.style = Paint.Style.STROKE
                 prismColors.forEachIndexed { idx, col ->
                     paint.color = col
                     paint.strokeWidth = max(2.5f, unit * 0.18f)
                     val inset = idx * max(4f, unit * 0.24f)
-                    workRect.set(w * 0.12f + inset, h * 0.25f + inset, w * 0.88f - inset, h * 1.15f)
+                    workRect.set(w * 0.1f + inset, h * 0.2f + inset, w * 0.9f - inset, h * 1.15f)
                     canvas.drawArc(workRect, 180f, 180f, false, paint)
                 }
             }
         }
 
+        // Subtle dark vignette mask so snake and food remain crisp
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
@@ -774,7 +832,7 @@ class GameView @JvmOverloads constructor(
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = max(1f, unit * 0.04f)
-        paint.color = Color.argb(24, 0, 255, 255)
+        paint.color = Color.argb(22, 226, 232, 240)
         for (c in 1 until cols) {
             val x = c * cellW
             canvas.drawLine(x, 0f, x, height.toFloat(), paint)
@@ -845,6 +903,7 @@ class GameView @JvmOverloads constructor(
         val fItem = GameData.safeFood(foodIdx)
         val fx = food.x * cellW + cellW * 0.5f
         val fy = food.y * cellH + cellH * 0.5f
+        drawFoodHalo(canvas, fx, fy, unit * 0.44f)
         drawFoodShape(canvas, fx, fy, unit * 0.36f, fItem)
 
         specialFood?.let { sp ->
@@ -872,6 +931,14 @@ class GameView @JvmOverloads constructor(
                 drawBodyPattern(canvas, cx, cy, unit * 0.32f, bItem, i, curLv)
             }
         }
+    }
+
+    private fun drawFoodHalo(canvas: Canvas, x: Float, y: Float, r: Float) {
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(46, 255, 255, 255)
+        canvas.drawCircle(x, y, r, paint)
     }
 
     private fun drawFittedText(canvas: Canvas, text: String, centerX: Float, y: Float, maxWidth: Float, baseSize: Float) {
@@ -1219,7 +1286,7 @@ class GameView @JvmOverloads constructor(
         canvas.drawCircle(x, y, r, paint)
 
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1.4f, r * 0.18f)
+        paint.strokeWidth = max(1.6f, r * 0.2f)
         paint.color = parseColorSafe(levelTrailHex, Color.WHITE)
         canvas.drawCircle(x, y, r, paint)
 
