@@ -21,7 +21,7 @@ class NotificationHelper(private val context: Context) {
     fun showUpdateNotification(
         title: String = "New version available",
         message: String = "${GameData.GAME_NAME} can be updated.",
-        downloadUrl: String
+        downloadUrl: String = GameData.RATE_US_URL
     ) {
         createChannelIfNeeded()
 
@@ -33,7 +33,8 @@ class NotificationHelper(private val context: Context) {
             if (!granted) return
         }
 
-        val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)).apply {
+        val safeUrl = downloadUrl.trim().ifEmpty { GameData.RATE_US_URL }
+        val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
 
