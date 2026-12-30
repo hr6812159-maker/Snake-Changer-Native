@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -77,6 +78,8 @@ class MainActivity : AppCompatActivity() {
     private var themeId: String = "dark"
     private var playerId: String = ""
 
+    private val apkpureUrl = "https://apkpure.com/p/com.sadiastudio.snakechanger"
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadSavedState()
@@ -146,21 +149,21 @@ class MainActivity : AppCompatActivity() {
             onToggleVibration = {
                 vibOn = !vibOn
                 prefs.edit().putBoolean("vibOn", vibOn).apply()
-                gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn)
+                gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn, batterySaverOn)
                 realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
                 openSettingsPanel(lastDrawerSource)
             },
             onToggleTrail = {
                 trailOn = !trailOn
                 prefs.edit().putBoolean("trailOn", trailOn).apply()
-                gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn)
+                gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn, batterySaverOn)
                 realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
                 openSettingsPanel(lastDrawerSource)
             },
             onToggleBatterySaver = {
                 batterySaverOn = !batterySaverOn
                 prefs.edit().putBoolean("batterySaverOn", batterySaverOn).apply()
-                gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn)
+                gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn, batterySaverOn)
                 realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
                 openSettingsPanel(lastDrawerSource)
             },
@@ -172,10 +175,7 @@ class MainActivity : AppCompatActivity() {
             },
             onRateUsClick = {
                 returnToSettingsOnBack = true
-                showSimpleDialog(
-                    "Rate ${GameData.GAME_NAME}",
-                    "Rating link will be available after store release"
-                )
+                openRateUsUrl()
             },
             onShareClick = {
                 shareGame()
@@ -209,21 +209,24 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun shareGame() {
-        val shareUrl = "" // স্টোর লিংক পেলে এখানে বসাবেন, যেমন: "https://..."
-
-        if (shareUrl.isBlank()) {
-            returnToSettingsOnBack = true
+    private fun openRateUsUrl() {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apkpureUrl))
+            startActivity(intent)
+        } catch (_: Throwable) {
             showSimpleDialog(
-                "Share ${GameData.GAME_NAME}",
-                "Share link will be available after store release"
+                "Rate ${GameData.GAME_NAME}",
+                "Could not open store page:\n$apkpureUrl"
             )
-            return
         }
+    }
+
+    private fun shareGame() {
+        val shareUrl = apkpureUrl
 
         val message = buildString {
             append("Play ${GameData.GAME_NAME}!")
-            append("\n15 Classic levels, 30 Real Snake challenges, Spin Wheel & custom styles.")
+            append("\n15 Classic levels with new layered themes, 30 Real Snake challenges, Spin Wheel & custom styles.")
             append("\n$shareUrl")
         }
 
@@ -240,7 +243,7 @@ class MainActivity : AppCompatActivity() {
             returnToSettingsOnBack = true
             showSimpleDialog(
                 "Share ${GameData.GAME_NAME}",
-                "Share link will be available after store release"
+                "Share link: $shareUrl"
             )
         }
     }
@@ -1260,14 +1263,14 @@ class MainActivity : AppCompatActivity() {
     private fun toggleSound() {
         soundOn = !soundOn
         prefs.edit().putBoolean("soundOn", soundOn).apply()
-        gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn)
+        gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn, batterySaverOn)
         realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
         syncAllUi()
     }
 
     private fun syncAllUi() {
         coinTopText.text = "COIN $coins"
-        gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn)
+        gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn, batterySaverOn)
         gameView.applyTheme(currentLevel, selectedFood, selectedBody, selectedFull, selectedHead)
         realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
         if (playMode == PlayMode.REAL_30) {
