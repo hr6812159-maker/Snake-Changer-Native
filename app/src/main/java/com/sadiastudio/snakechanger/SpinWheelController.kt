@@ -23,6 +23,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.sadiastudio.snakechanger.GameData
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.exp
@@ -156,6 +157,12 @@ class SpinWheelController(
 
     fun buildView(): View {
         stopTimersAndAnimations()
+        val rewards = GameData.spinRewards.ifEmpty { listOf(10, 20, 35, 50, 75, 100, 150, 250) }
+        val sliceCount = rewards.size
+        val sweepDeg = 360f / sliceCount.toFloat()
+        val minReward = rewards.minOrNull() ?: 10
+        val maxReward = rewards.maxOrNull() ?: 250
+
         val wrap = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             orientation = LinearLayout.VERTICAL
@@ -163,7 +170,7 @@ class SpinWheelController(
             setPadding(dp(12), dp(10), dp(12), dp(12))
         }
         val promo = TextView(context).apply {
-            text = "Spin Free to Win Lucky Coins! (500 / 700 / 1000)"
+            text = "Spin Free to Win Red SGS Coins! ($minReward .. $maxReward)"
             setTextColor(Color.parseColor("#ffeb3b"))
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
@@ -210,8 +217,16 @@ class SpinWheelController(
             private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4f; color = Color.WHITE }
             private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
             private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(6).toFloat(); color = Color.parseColor("#FFD700") }
-            private val colors = listOf(Color.CYAN, Color.MAGENTA, Color.WHITE, Color.YELLOW, Color.parseColor("#00ff88"), Color.parseColor("#ff9900"))
-            private val labels = listOf("500", "700", "1000", "500", "700", "1000")
+            private val colors = listOf(
+                Color.CYAN,
+                Color.MAGENTA,
+                Color.WHITE,
+                Color.YELLOW,
+                Color.parseColor("#00ff88"),
+                Color.parseColor("#ff9900"),
+                Color.parseColor("#38bdf8"),
+                Color.parseColor("#ef4444")
+            )
             override fun onDraw(c: Canvas) {
                 super.onDraw(c)
                 val cx = width * 0.5f
@@ -219,22 +234,23 @@ class SpinWheelController(
                 val r = minOf(width, height) * 0.46f
                 c.save()
                 c.rotate(angleDeg, cx, cy)
-                for (i in 0 until 6) {
-                    slicePaint.color = colors[i]
-                    c.drawArc(cx - r, cy - r, cx + r, cy + r, i * 60f, 60f, true, slicePaint)
-                    c.drawArc(cx - r, cy - r, cx + r, cy + r, i * 60f, 60f, true, strokePaint)
-                    val rad = Math.toRadians((i * 60 + 30).toDouble())
-                    labelPaint.color = Color.BLACK
-                    labelPaint.textSize = dp(16).toFloat()
-                    c.drawText(labels[i], cx + (cos(rad) * r * 0.62f).toFloat(), cy + (sin(rad) * r * 0.62f).toFloat() + dp(5), labelPaint)
+                for (i in 0 until sliceCount) {
+                    val startAngle = i * sweepDeg
+                    slicePaint.color = colors[i % colors.size]
+                    c.drawArc(cx - r, cy - r, cx + r, cy + r, startAngle, sweepDeg, true, slicePaint)
+                    c.drawArc(cx - r, cy - r, cx + r, cy + r, startAngle, sweepDeg, true, strokePaint)
+                    val rad = Math.toRadians((startAngle + sweepDeg * 0.5f).toDouble())
+                    labelPaint.color = if (colors[i % colors.size] == Color.parseColor("#ef4444")) Color.WHITE else Color.BLACK
+                    labelPaint.textSize = dp(13).toFloat()
+                    c.drawText(rewards[i].toString(), cx + (cos(rad) * r * 0.64f).toFloat(), cy + (sin(rad) * r * 0.64f).toFloat() + dp(4), labelPaint)
                 }
                 c.restore()
                 c.drawCircle(cx, cy, r + dp(4), ringPaint)
                 slicePaint.color = Color.parseColor("#120a24")
                 c.drawCircle(cx, cy, r * 0.24f, slicePaint)
                 c.drawCircle(cx, cy, r * 0.24f, strokePaint)
-                labelPaint.color = Color.CYAN
-                labelPaint.textSize = dp(15).toFloat()
+                labelPaint.color = Color.parseColor("#ef4444")
+                labelPaint.textSize = dp(14).toFloat()
                 c.drawText("SGS", cx, cy + dp(5), labelPaint)
             }
         }
@@ -260,7 +276,7 @@ class SpinWheelController(
 
         fun startSparkBurst() {
             particles.clear()
-            val cols = listOf(Color.YELLOW, Color.CYAN, Color.MAGENTA, Color.parseColor("#00ff88"), Color.parseColor("#ff9900"), Color.WHITE)
+            val cols = listOf(Color.YELLOW, Color.CYAN, Color.MAGENTA, Color.parseColor("#00ff88"), Color.parseColor("#ef4444"), Color.WHITE)
             val cx = dp(105).toFloat()
             val cy = dp(105).toFloat()
             for (i in 0 until 50) {
@@ -288,7 +304,7 @@ class SpinWheelController(
         }
 
         val resultText = TextView(context).apply {
-            text = "Current Coins: ${getCurrentCoins()}"
+            text = "Current SGS: ${getCurrentCoins()}"
             setTextColor(Color.parseColor("#00ff88"))
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
@@ -299,7 +315,7 @@ class SpinWheelController(
         wrap.addView(resultText)
 
         val spinBtn = Button(context).apply {
-            text = "SPIN WHEEL (+500 / 700 / 1000)"
+            text = "SPIN WHEEL (MAX +$maxReward SGS)"
             setTextColor(Color.BLACK)
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
@@ -348,7 +364,7 @@ class SpinWheelController(
                         prefs.edit().putInt("spin_ad_count", 0).putLong("spin_cooldown_end_ms", 0L).apply()
                         timerText.visibility = View.GONE
                         resultText.setTextColor(Color.parseColor("#00ff88"))
-                        resultText.text = "Current Coins: ${getCurrentCoins()}"
+                        resultText.text = "Current SGS: ${getCurrentCoins()}"
                         refreshUi()
                     }
                 }
@@ -365,9 +381,10 @@ class SpinWheelController(
             resultText.textSize = 12.5f
             val newCount = prefs.getInt("spin_ad_count", 0) + 1
             prefs.edit().putInt("spin_ad_count", newCount).apply()
-            val idx = Random.nextInt(6)
-            val reward = listOf(500, 700, 1000, 500, 700, 1000)[idx]
-            val desired = ((270f - (idx * 60f + 30f)) % 360f + 360f) % 360f
+            val idx = Random.nextInt(sliceCount)
+            val reward = rewards[idx].coerceAtMost(250)
+            val centerDeg = idx * sweepDeg + sweepDeg * 0.5f
+            val desired = ((270f - centerDeg) % 360f + 360f) % 360f
             var delta = desired - (wheelView.angleDeg % 360f)
             if (delta < 0) delta += 360f
             val target = wheelView.angleDeg + 1440f + delta
@@ -386,10 +403,10 @@ class SpinWheelController(
                         if (newCount >= maxSpinsPerHour) {
                             prefs.edit().putLong("spin_cooldown_end_ms", System.currentTimeMillis() + oneHourMs).apply()
                             resultText.setTextColor(Color.parseColor("#ffeb3b"))
-                            resultText.text = "Won +$reward Coins! 3 spins used - 1 hour timer started."
+                            resultText.text = "Won +$reward SGS! 3 spins used - 1 hour timer started."
                             refreshUi(); startCountdown()
                         } else {
-                            resultText.text = "Won +$reward Coins! Total: ${getCurrentCoins()}"
+                            resultText.text = "Won +$reward SGS! Total: ${getCurrentCoins()}"
                             refreshUi()
                         }
                     }
