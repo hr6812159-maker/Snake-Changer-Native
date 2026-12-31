@@ -184,7 +184,7 @@ class MainActivity : AppCompatActivity() {
                 returnToSettingsOnBack = true
                 AlertDialog.Builder(this)
                     .setTitle("Secure Reset")
-                    .setMessage("Reset Classic & Real Snake high scores? Coins, levels & shop items stay safe.")
+                    .setMessage("Reset Classic & Real Snake high scores? Red SGS coins, levels & shop items stay safe.")
                     .setPositiveButton("YES") { _, _ ->
                         highScore = 0
                         val editor = prefs.edit().putInt("h", 0)
@@ -454,14 +454,14 @@ class MainActivity : AppCompatActivity() {
             background = makeBoxDrawable("#11111e", "#00ffff", 7f, 1)
         }
         coinTopText = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setTextColor(Color.CYAN)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f)
+            setTextColor(Color.parseColor("#ff6b6b"))
             textSize = 9.5f
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
         }
         scoreLvTopText = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.45f)
             setTextColor(Color.parseColor("#ffeb3b"))
             textSize = 9.2f
             typeface = Typeface.DEFAULT_BOLD
@@ -469,7 +469,7 @@ class MainActivity : AppCompatActivity() {
             maxLines = 1
         }
         speedTopText = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
             setTextColor(Color.parseColor("#00ff88"))
             textSize = 9.2f
             typeface = Typeface.DEFAULT_BOLD
@@ -723,7 +723,7 @@ class MainActivity : AppCompatActivity() {
         pauseActiveMode()
         showPanel(title = "Real Snake World", source = source) { body ->
             body.addView(TextView(this).apply {
-                text = "Fixed level themes & coins"
+                text = "Fixed level themes & Red SGS coins"
                 setTextColor(Color.parseColor("#94a3b8"))
                 textSize = 10f
                 setPadding(dp(4), 0, dp(4), dp(8))
@@ -855,9 +855,9 @@ class MainActivity : AppCompatActivity() {
         })
         val statusLine = when {
             isCurrentPlaying -> "Playing Lv${sp.id}"
-            completed -> "Done • Next $coinCost"
+            completed -> "Done • Cost $coinCost SGS"
             unlocked -> "Unlocked • Goal ${sp.goal}"
-            else -> "Unlock $coinCost coins"
+            else -> "Unlock $coinCost SGS"
         }
         card.addView(TextView(this).apply {
             text = statusLine
@@ -896,7 +896,7 @@ class MainActivity : AppCompatActivity() {
                     returnToSettingsOnBack = false
                     showSimpleDialog(
                         "Locked Level ${sp.id} (${sp.name})",
-                        "Complete previous goal or unlock with $coinCost Coins.\nYou have $coins Coins."
+                        "Complete previous goal or unlock with $coinCost Red SGS.\nYou have $coins Red SGS."
                     )
                 }
             }
@@ -973,7 +973,7 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     orientation = LinearLayout.VERTICAL
                 }
-                val costLabel = if (cost == 0) "FREE" else "$cost coins"
+                val costLabel = if (cost == 0) "FREE" else "$cost SGS"
                 infoCol.addView(TextView(this).apply {
                     text = "Lv$lv ${fullModel.name}  •  $costLabel"
                     setTextColor(Color.WHITE)
@@ -984,7 +984,7 @@ class MainActivity : AppCompatActivity() {
                     text = when {
                         isCurrent -> "Playing now"
                         unlocked -> "Unlocked"
-                        else -> "Locked • $cost coins"
+                        else -> "Locked • $cost SGS"
                     }
                     setTextColor(if (isCurrent || unlocked) Color.parseColor("#4ade80") else Color.parseColor("#94a3b8"))
                     textSize = 10f
@@ -1027,7 +1027,7 @@ class MainActivity : AppCompatActivity() {
                             closePanel(returnToDrawer = false)
                             switchToClassicMode(autoBegin = true)
                         } else {
-                            showSimpleDialog("Not Enough Coins", "Need $cost Coins. You have $coins Coins.")
+                            showSimpleDialog("Not Enough Red SGS", "Need $cost Red SGS. You have $coins Red SGS.")
                         }
                     }
                 }
@@ -1092,7 +1092,7 @@ class MainActivity : AppCompatActivity() {
                 0 -> GameData.foodItems.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("fP", idx) || idx == 0
                     val equipped = selectedFood == idx
-                    body.addView(makeShopRow("${item.name} • ${item.shape} • ${item.price} coins", item.colorHex, unlocked, equipped, item.price) {
+                    body.addView(makeShopRow("${item.name} • ${item.shape} • ${item.price} SGS", item.colorHex, unlocked, equipped, item.price) {
                         if (unlocked) {
                             selectedFood = idx
                             prefs.edit().putInt("sel_food", idx).apply()
@@ -1106,14 +1106,14 @@ class MainActivity : AppCompatActivity() {
                             syncAllUi()
                             openShopPanel(0, source)
                         } else {
-                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                            showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
                         }
                     })
                 }
                 1 -> GameData.bodyItems.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("bP", idx) || idx == 0
                     val equipped = selectedBody == idx
-                    body.addView(makeShopRow("${item.name} • ${item.pattern} • ${item.price} coins", item.colorHex, unlocked, equipped, item.price) {
+                    body.addView(makeShopRow("${item.name} • ${item.pattern} • ${item.price} SGS", item.colorHex, unlocked, equipped, item.price) {
                         if (unlocked) {
                             selectedBody = idx
                             prefs.edit().putInt("sel_body", idx).apply()
@@ -1127,14 +1127,14 @@ class MainActivity : AppCompatActivity() {
                             syncAllUi()
                             openShopPanel(1, source)
                         } else {
-                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                            showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
                         }
                     })
                 }
                 2 -> GameData.fullBodies.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("fbP", idx) || idx == 0
                     val equipped = selectedFull == idx
-                    body.addView(makeShopRow("${item.name} • ${item.pattern} • ${item.price} coins", item.dotHex, unlocked, equipped, item.price) {
+                    body.addView(makeShopRow("${item.name} • ${item.pattern} • ${item.price} SGS", item.dotHex, unlocked, equipped, item.price) {
                         if (unlocked) {
                             selectedFull = idx
                             prefs.edit().putInt("sel_full", idx).apply()
@@ -1148,14 +1148,14 @@ class MainActivity : AppCompatActivity() {
                             syncAllUi()
                             openShopPanel(2, source)
                         } else {
-                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                            showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
                         }
                     })
                 }
                 else -> GameData.heads.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("hP", idx) || idx == 0
                     val equipped = selectedHead == idx
-                    body.addView(makeShopRow("${item.name} ${item.emoji} • ${item.price} coins", item.colorHex, unlocked, equipped, item.price) {
+                    body.addView(makeShopRow("${item.name} ${item.emoji} • ${item.price} SGS", item.colorHex, unlocked, equipped, item.price) {
                         if (unlocked) {
                             selectedHead = idx
                             prefs.edit().putInt("sel_head", idx).apply()
@@ -1169,7 +1169,7 @@ class MainActivity : AppCompatActivity() {
                             syncAllUi()
                             openShopPanel(3, source)
                         } else {
-                            showSimpleDialog("Not Enough Coins", "Need ${item.price} Coins. You have $coins Coins.")
+                            showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
                         }
                     })
                 }
@@ -1269,7 +1269,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncAllUi() {
-        coinTopText.text = "COIN $coins"
+        coinTopText.text = "RED SGS $coins"
         gameView.configureSettings(soundOn, vibOn, trailOn && !batterySaverOn, batterySaverOn)
         gameView.applyTheme(currentLevel, selectedFood, selectedBody, selectedFull, selectedHead)
         realSnakeModeView.configureSettings(soundOn, vibOn, trailOn, batterySaverOn)
@@ -1407,7 +1407,7 @@ class MainActivity : AppCompatActivity() {
             val btnLabel = when {
                 equipped -> "EQUIPPED"
                 unlocked -> "USE"
-                else -> "$price COIN"
+                else -> "$price SGS"
             }
             val btnBg = when {
                 equipped -> "#22c55e"
