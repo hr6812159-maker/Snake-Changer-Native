@@ -392,6 +392,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             placeNormalFood(w, h)
             playSpeciesEventSound("eat")
             vibrate(20)
+            // Standard food tracks level progress only; 0 balance change.
             onCoinsEarned?.invoke(GameData.FOOD_EARN, false)
             checkGoalOrContinue(w, h, sp)
         }
@@ -483,7 +484,6 @@ class RealSnakeModeView @JvmOverloads constructor(
 
         when (habitat) {
             HabitatType.RAINFOREST -> {
-                // Damp leaf litter & root shadows
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(46, 48, 86, 46)
                 for (i in 0 until 10) {
@@ -501,7 +501,6 @@ class RealSnakeModeView @JvmOverloads constructor(
                 }
             }
             HabitatType.DESERT -> {
-                // Wind-blown sand ripples & dry stones
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 1.6f
                 paint.color = Color.argb(58, 214, 168, 108)
@@ -522,7 +521,6 @@ class RealSnakeModeView @JvmOverloads constructor(
                 }
             }
             HabitatType.WETLAND -> {
-                // Muddy water ripples & mangrove root silhouettes
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 1.6f
                 paint.color = Color.argb(52, 118, 198, 190)
@@ -536,7 +534,6 @@ class RealSnakeModeView @JvmOverloads constructor(
                 }
             }
             HabitatType.ROCKY_HIGHLAND -> {
-                // Layered granite strata & rock crevices
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(54, 88, 84, 80)
                 for (i in 0 until 4) {
@@ -552,7 +549,6 @@ class RealSnakeModeView @JvmOverloads constructor(
                 }
             }
             HabitatType.NOCTURNAL_SCRUB -> {
-                // Cool moonlit scrub & subtle drifting dust
                 val moon = RadialGradient(
                     w * 0.82f, h * 0.2f, min(w, h) * 0.34f,
                     Color.argb(48, 180, 205, 240),
@@ -574,7 +570,6 @@ class RealSnakeModeView @JvmOverloads constructor(
             }
         }
 
-        // Subtle vignette so real snake & coins stay high-contrast
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
@@ -593,7 +588,6 @@ class RealSnakeModeView @JvmOverloads constructor(
 
         drawNaturalHabitat(canvas, w, h, speciesIndex, sp)
 
-        // Subtle terrain grid
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
@@ -611,7 +605,6 @@ class RealSnakeModeView @JvmOverloads constructor(
             gy += gridStep
         }
 
-        // Natural border
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
@@ -646,21 +639,21 @@ class RealSnakeModeView @JvmOverloads constructor(
         paint.color = Color.WHITE
         canvas.drawCircle(foodPos.x - 3f, foodPos.y - 3f, 2.8f, paint)
 
-        // Special power coin
+        // Special Red SGS Power Coin (every 10th food)
         specialFoodPos?.let { spt ->
             paint.reset()
             paint.isAntiAlias = true
             paint.style = Paint.Style.FILL
-            paint.color = Color.argb(75, 255, 220, 80)
+            paint.color = Color.argb(85, 239, 68, 68)
             canvas.drawCircle(spt.x, spt.y, 19f, paint)
-            paint.color = Color.parseColor("#ffcc00")
+            paint.color = Color.parseColor("#ef4444")
             canvas.drawCircle(spt.x, spt.y, 14f, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2.4f
             paint.color = Color.WHITE
             canvas.drawCircle(spt.x, spt.y, 15.8f, paint)
 
-            textPaint.color = Color.BLACK
+            textPaint.color = Color.WHITE
             textPaint.textSize = 9.5f
             textPaint.isFakeBoldText = true
             canvas.drawText("SGS", spt.x, spt.y + 3.2f, textPaint)
@@ -682,7 +675,7 @@ class RealSnakeModeView @JvmOverloads constructor(
             drawStatusBox(
                 canvas = canvas,
                 title = "${sp.name} GOAL ${sp.goal}/${sp.goal} DONE!",
-                subtitle = if (speciesIndex < realSnakeSpeciesList.lastIndex) "GOAL DONE! UNLOCK NEXT WITH COINS" else "ALL 30 SNAKES DONE!",
+                subtitle = if (speciesIndex < realSnakeSpeciesList.lastIndex) "GOAL DONE! UNLOCK NEXT WITH SGS" else "ALL 30 SNAKES DONE!",
                 accent = Color.parseColor("#00ff88")
             )
         } else if (isGameOver) {
