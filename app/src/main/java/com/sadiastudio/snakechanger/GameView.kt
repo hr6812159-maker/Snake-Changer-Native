@@ -338,6 +338,7 @@ class GameView @JvmOverloads constructor(
             placeNormalFood()
             playFunnyClassicCoinSound(curLv)
             vibrate(20)
+            // Standard food tracks level progress only; 0 balance change.
             onCoinsEarned?.invoke(GameData.FOOD_EARN, false)
         } else {
             snake.removeAt(snake.lastIndex)
@@ -577,21 +578,21 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun themePaletteForLevel(lv: Int, fallbackBg: Int): Pair<Int, Int> = when (lv) {
-        1 -> Color.parseColor("#063b4c") to Color.parseColor("#031924") // Emerald Lagoon
-        2 -> Color.parseColor("#0d3c52") to Color.parseColor("#2e1a38") // Coral Reef
-        3 -> Color.parseColor("#185a7d") to Color.parseColor("#7a5c32") // Golden Beach
-        4 -> Color.parseColor("#144d32") to Color.parseColor("#072115") // Bamboo Grove
-        5 -> Color.parseColor("#0b4a3e") to Color.parseColor("#051e1a") // Jade Temple
-        6 -> Color.parseColor("#1b4f72") to Color.parseColor("#0c2438") // Frost Glacier
-        7 -> Color.parseColor("#243b55") to Color.parseColor("#101a26") // Alpine Peak
-        8 -> Color.parseColor("#6e2c14") to Color.parseColor("#2b1109") // Dune Sunset
-        9 -> Color.parseColor("#173b22") to Color.parseColor("#08170d") // Mossy Canopy
-        10 -> Color.parseColor("#0a0e2b") to Color.parseColor("#1b1038") // Starlight Void
-        11 -> Color.parseColor("#4a1408") to Color.parseColor("#1c0603") // Magma Forge
-        12 -> Color.parseColor("#223142") to Color.parseColor("#0e151f") // Storm Grid
-        13 -> Color.parseColor("#2d4f33") to Color.parseColor("#4d3d23") // Meadow Dawn
-        14 -> Color.parseColor("#382b24") to Color.parseColor("#17110e") // Basalt Canyon
-        15 -> Color.parseColor("#191336") to Color.parseColor("#090717") // Aurora Prism
+        1 -> Color.parseColor("#063b4c") to Color.parseColor("#031924")
+        2 -> Color.parseColor("#0d3c52") to Color.parseColor("#2e1a38")
+        3 -> Color.parseColor("#185a7d") to Color.parseColor("#7a5c32")
+        4 -> Color.parseColor("#144d32") to Color.parseColor("#072115")
+        5 -> Color.parseColor("#0b4a3e") to Color.parseColor("#051e1a")
+        6 -> Color.parseColor("#1b4f72") to Color.parseColor("#0c2438")
+        7 -> Color.parseColor("#243b55") to Color.parseColor("#101a26")
+        8 -> Color.parseColor("#6e2c14") to Color.parseColor("#2b1109")
+        9 -> Color.parseColor("#173b22") to Color.parseColor("#08170d")
+        10 -> Color.parseColor("#0a0e2b") to Color.parseColor("#1b1038")
+        11 -> Color.parseColor("#4a1408") to Color.parseColor("#1c0603")
+        12 -> Color.parseColor("#223142") to Color.parseColor("#0e151f")
+        13 -> Color.parseColor("#2d4f33") to Color.parseColor("#4d3d23")
+        14 -> Color.parseColor("#382b24") to Color.parseColor("#17110e")
+        15 -> Color.parseColor("#191336") to Color.parseColor("#090717")
         else -> fallbackBg to Color.BLACK
     }
 
@@ -614,7 +615,6 @@ class GameView @JvmOverloads constructor(
 
         when (lv) {
             1 -> {
-                // Emerald Lagoon: sand ripples + soft bubbles
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = max(1.5f, unit * 0.07f)
                 paint.color = Color.argb(65, 90, 240, 210)
@@ -629,7 +629,6 @@ class GameView @JvmOverloads constructor(
                 }
             }
             2 -> {
-                // Coral Reef: coral silhouettes at bottom
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(72, 235, 105, 125)
                 for (i in 0 until 5) {
@@ -639,7 +638,6 @@ class GameView @JvmOverloads constructor(
                 }
             }
             3 -> {
-                // Golden Beach: warm shore band + horizon line
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(75, 224, 182, 112)
                 canvas.drawRect(0f, h * 0.72f, w, h, paint)
@@ -649,7 +647,6 @@ class GameView @JvmOverloads constructor(
                 canvas.drawLine(0f, h * 0.72f, w, h * 0.72f, paint)
             }
             4 -> {
-                // Bamboo Grove: vertical stalks
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(66, 62, 168, 92)
                 for (i in 0 until 7) {
@@ -658,7 +655,6 @@ class GameView @JvmOverloads constructor(
                 }
             }
             5 -> {
-                // Jade Temple: stepped pagoda silhouette
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(64, 24, 128, 108)
                 for (tier in 0..2) {
@@ -669,7 +665,6 @@ class GameView @JvmOverloads constructor(
                 }
             }
             6 -> {
-                // Frost Glacier: faceted ice blocks
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(68, 130, 210, 245)
                 workPath.reset()
@@ -682,7 +677,6 @@ class GameView @JvmOverloads constructor(
                 canvas.drawPath(workPath, paint)
             }
             7 -> {
-                // Alpine Peak: sharp mountain ridges
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(75, 92, 126, 166)
                 workPath.reset()
@@ -695,7 +689,6 @@ class GameView @JvmOverloads constructor(
                 canvas.drawPath(workPath, paint)
             }
             8 -> {
-                // Dune Sunset: sun disc + sweeping dunes
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(85, 255, 165, 65)
                 canvas.drawCircle(w * 0.78f, h * 0.32f, min(w, h) * 0.19f, paint)
@@ -709,7 +702,6 @@ class GameView @JvmOverloads constructor(
                 canvas.drawPath(workPath, paint)
             }
             9 -> {
-                // Mossy Canopy: arching leaf clusters
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(66, 48, 128, 66)
                 for (i in 0 until 6) {
@@ -718,7 +710,6 @@ class GameView @JvmOverloads constructor(
                 }
             }
             10 -> {
-                // Starlight Void: crisp starfield
                 paint.style = Paint.Style.FILL
                 val maxW = max(1f, w)
                 val maxH = max(1f, h * 0.82f)
@@ -731,7 +722,6 @@ class GameView @JvmOverloads constructor(
                 }
             }
             11 -> {
-                // Magma Forge: lava pool + rising embers
                 val glow = RadialGradient(
                     w * 0.5f, h, max(1f, h * 0.72f),
                     Color.argb(95, 255, 105, 25),
@@ -753,7 +743,6 @@ class GameView @JvmOverloads constructor(
                 }
             }
             12 -> {
-                // Storm Grid: diagonal rain streaks
                 if (!saver) {
                     paint.style = Paint.Style.STROKE
                     paint.strokeWidth = max(1.3f, unit * 0.065f)
@@ -767,7 +756,6 @@ class GameView @JvmOverloads constructor(
                 }
             }
             13 -> {
-                // Meadow Dawn: sunbeam + grass blades
                 val sun = RadialGradient(
                     w * 0.22f, h * 0.18f, min(w, h) * 0.36f,
                     Color.argb(85, 255, 235, 145),
@@ -785,7 +773,6 @@ class GameView @JvmOverloads constructor(
                 }
             }
             14 -> {
-                // Basalt Canyon: terraced rock strata
                 paint.style = Paint.Style.FILL
                 paint.color = Color.argb(72, 118, 96, 84)
                 for (i in 0 until 3) {
@@ -794,7 +781,6 @@ class GameView @JvmOverloads constructor(
                 }
             }
             15 -> {
-                // Aurora Prism: layered northern light arcs
                 paint.style = Paint.Style.STROKE
                 prismColors.forEachIndexed { idx, col ->
                     paint.color = col
@@ -806,7 +792,6 @@ class GameView @JvmOverloads constructor(
             }
         }
 
-        // Subtle dark vignette mask so snake and food remain crisp
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
@@ -1072,15 +1057,15 @@ class GameView @JvmOverloads constructor(
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
-        paint.color = Color.parseColor("#ffcc00")
+        paint.color = Color.parseColor("#ef4444")
         canvas.drawCircle(x, y, r, paint)
 
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1.5f, r * 0.16f)
+        paint.strokeWidth = max(1.6f, r * 0.17f)
         paint.color = Color.WHITE
-        canvas.drawCircle(x, y, r * 1.15f, paint)
+        canvas.drawCircle(x, y, r * 1.14f, paint)
 
-        textPaint.color = Color.BLACK
+        textPaint.color = Color.WHITE
         textPaint.textSize = max(7f, r * 0.72f)
         textPaint.isFakeBoldText = true
         canvas.drawText("SGS", x, y + textPaint.textSize * 0.35f, textPaint)
