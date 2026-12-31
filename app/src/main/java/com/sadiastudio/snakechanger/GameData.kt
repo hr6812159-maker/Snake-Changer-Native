@@ -47,23 +47,31 @@ object GameData {
     const val DEVELOPER = "HR"
     const val RATE_US_URL = "https://apkpure.com/p/com.sadiastudio.snakechanger"
 
-    const val START_COINS = 500
-    const val FOOD_EARN = 50
-    const val SPECIAL_COIN_EARN = 200
-    const val RATE_BONUS_COINS = 300
+    // Red SGS Coin economy: standard food tracks level goal only (0 balance),
+    // every 10th Red SGS Power Coin adds +1 to balance.
+    const val START_COINS = 25
+    const val FOOD_EARN = 0
+    const val SPECIAL_COIN_EARN = 1
+    const val RATE_BONUS_COINS = 30
     private const val COIN_SALT = "SGS_SECURE_SALT_2026_"
 
-    val spinRewards = listOf(500, 700, 1000)
+    val spinRewards = listOf(10, 20, 35, 50, 75, 100, 150, 250)
 
+    // Classic 15 levels: starts at 21, capped for balanced progression
     val levelCosts = listOf(
-        0, 1200, 1800, 2500, 3200,
-        4000, 4800, 5600, 6500, 7500,
-        8500, 9600, 10800, 12000, 13500
+        0, 21, 36, 52, 70,
+        88, 108, 128, 148, 168,
+        188, 208, 226, 244, 260
     )
 
+    // Real Snake 30 levels: starts at 11, capped for balanced progression
     val realSnakeLevelCosts = listOf(
-        0, 1500, 2200, 3000, 3800,
-        4800, 5800, 7000, 8200, 9500
+        0, 11, 22, 34, 48,
+        62, 78, 95, 112, 130,
+        148, 166, 184, 200, 216,
+        232, 246, 260, 272, 284,
+        296, 308, 318, 326, 334,
+        340, 344, 346, 348, 350
     )
 
     val levels = listOf(
@@ -86,74 +94,74 @@ object GameData {
 
     val foodItems = listOf(
         FoodItem("Classic Apple", "apple", "#ff3b30", 0),
-        FoodItem("Star Gem", "star", "#ffeb3b", 400),
-        FoodItem("Cyan Diamond", "diamond", "#00ffff", 600),
-        FoodItem("Ruby Heart", "heart", "#ff0066", 800),
-        FoodItem("Neon Triangle", "triangle", "#00ff88", 1000),
-        FoodItem("Cyber Square", "square", "#3a86ff", 1200),
-        FoodItem("Hex Core", "hexagon", "#8338ec", 1400),
-        FoodItem("Crescent Moon", "moon", "#ffd166", 1600),
-        FoodItem("Aqua Drop", "drop", "#4cc9f0", 1800),
-        FoodItem("Plus Cross", "cross", "#06d6a0", 2000),
-        FoodItem("Royal Crown", "crown", "#ffbe0b", 2200),
-        FoodItem("Spicy Chilli", "chilli", "#fb5607", 2400),
-        FoodItem("Twin Berry", "berry", "#f72585", 2600),
-        FoodItem("Solar Lemon", "lemon", "#aacc00", 2800),
-        FoodItem("Prism Rainbow", "rainbow", "#ff00ff", 3200)
+        FoodItem("Star Gem", "star", "#ffeb3b", 15),
+        FoodItem("Cyan Diamond", "diamond", "#00ffff", 25),
+        FoodItem("Ruby Heart", "heart", "#ff0066", 35),
+        FoodItem("Neon Triangle", "triangle", "#00ff88", 45),
+        FoodItem("Cyber Square", "square", "#3a86ff", 60),
+        FoodItem("Hex Core", "hexagon", "#8338ec", 75),
+        FoodItem("Crescent Moon", "moon", "#ffd166", 90),
+        FoodItem("Aqua Drop", "drop", "#4cc9f0", 105),
+        FoodItem("Plus Cross", "cross", "#06d6a0", 120),
+        FoodItem("Royal Crown", "crown", "#ffbe0b", 140),
+        FoodItem("Spicy Chilli", "chilli", "#fb5607", 160),
+        FoodItem("Twin Berry", "berry", "#f72585", 180),
+        FoodItem("Solar Lemon", "lemon", "#aacc00", 210),
+        FoodItem("Prism Rainbow", "rainbow", "#ff00ff", 250)
     )
 
     val bodyItems = listOf(
         BodyItem("Solid Coral", "solid", "#ff4d6d", 0),
-        BodyItem("Shadow Stripe", "striped", "#00f5d4", 450),
-        BodyItem("Pearl Dot", "dotted", "#ffbe0b", 650),
-        BodyItem("Aura Gradient", "gradient", "#3a86ff", 850),
-        BodyItem("Pulse Neon", "neon", "#00ff88", 1100),
-        BodyItem("Grid Checker", "checker", "#fb5607", 1300),
-        BodyItem("Orbit Ring", "ring", "#8338ec", 1500),
-        BodyItem("Sine Wave", "wave", "#4cc9f0", 1700),
-        BodyItem("Zigzag Spark", "zigzag", "#ff006e", 1900),
-        BodyItem("Dragon Scale", "scales", "#06d6a0", 2100),
-        BodyItem("Jungle Camo", "camo", "#aacc00", 2300),
-        BodyItem("Magma Fire", "fire", "#ff3300", 2500),
-        BodyItem("Frost Ice", "ice", "#00aaff", 2700),
-        BodyItem("Starlight Galaxy", "galaxy", "#5500ff", 2900),
-        BodyItem("Hyper Rainbow", "rainbow", "#f72585", 3400)
+        BodyItem("Shadow Stripe", "striped", "#00f5d4", 18),
+        BodyItem("Pearl Dot", "dotted", "#ffbe0b", 28),
+        BodyItem("Aura Gradient", "gradient", "#3a86ff", 40),
+        BodyItem("Pulse Neon", "neon", "#00ff88", 55),
+        BodyItem("Grid Checker", "checker", "#fb5607", 70),
+        BodyItem("Orbit Ring", "ring", "#8338ec", 85),
+        BodyItem("Sine Wave", "wave", "#4cc9f0", 100),
+        BodyItem("Zigzag Spark", "zigzag", "#ff006e", 115),
+        BodyItem("Dragon Scale", "scales", "#06d6a0", 135),
+        BodyItem("Jungle Camo", "camo", "#aacc00", 155),
+        BodyItem("Magma Fire", "fire", "#ff3300", 175),
+        BodyItem("Frost Ice", "ice", "#00aaff", 200),
+        BodyItem("Starlight Galaxy", "galaxy", "#5500ff", 225),
+        BodyItem("Hyper Rainbow", "rainbow", "#f72585", 250)
     )
 
     val fullBodies = listOf(
         FullBodyItem("Micro Dot 4", "dotMicro4", "#00f5d4", "#ffffff", 3.6f, 0),
-        FullBodyItem("Cyber Ring", "dotRing", "#ffbe0b", "#00ffff", 4.0f, 500),
-        FullBodyItem("Starlight", "smallStar", "#ff006e", "#ffffff", 4.2f, 750),
-        FullBodyItem("Diamond Spark", "diamondStar", "#3a86ff", "#ffeb3b", 4.4f, 1000),
-        FullBodyItem("Neon Glow", "finalGlow", "#00ff88", "#ffffff", 4.6f, 1250),
-        FullBodyItem("Pulse Ring", "ring", "#8338ec", "#00f5d4", 4.1f, 1500),
-        FullBodyItem("Pink Nova", "starPink", "#f72585", "#ffffff", 4.3f, 1750),
-        FullBodyItem("Mega Halo", "ringBig", "#ffd166", "#ff006e", 4.8f, 2000),
-        FullBodyItem("Core Beacon", "glowDot", "#06d6a0", "#ffffff", 4.2f, 2250),
-        FullBodyItem("Titan Glow", "bigGlow", "#fb5607", "#ffeb3b", 4.9f, 2500),
-        FullBodyItem("Aqua Quad", "dotMicro4", "#4cc9f0", "#ffffff", 4.0f, 2750),
-        FullBodyItem("Prism Ring", "dotRing", "#aacc00", "#00ffff", 4.4f, 3000),
-        FullBodyItem("Vortex Star", "smallStar", "#ffbe0b", "#ff006e", 4.5f, 3250),
-        FullBodyItem("Crystal Shard", "diamondStar", "#00f5d4", "#ffffff", 4.6f, 3500),
-        FullBodyItem("SGS Supreme", "finalGlow", "#ff006e", "#ffeb3b", 5.0f, 4000)
+        FullBodyItem("Cyber Ring", "dotRing", "#ffbe0b", "#00ffff", 4.0f, 20),
+        FullBodyItem("Starlight", "smallStar", "#ff006e", "#ffffff", 4.2f, 32),
+        FullBodyItem("Diamond Spark", "diamondStar", "#3a86ff", "#ffeb3b", 4.4f, 45),
+        FullBodyItem("Neon Glow", "finalGlow", "#00ff88", "#ffffff", 4.6f, 60),
+        FullBodyItem("Pulse Ring", "ring", "#8338ec", "#00f5d4", 4.1f, 75),
+        FullBodyItem("Pink Nova", "starPink", "#f72585", "#ffffff", 4.3f, 95),
+        FullBodyItem("Mega Halo", "ringBig", "#ffd166", "#ff006e", 4.8f, 115),
+        FullBodyItem("Core Beacon", "glowDot", "#06d6a0", "#ffffff", 4.2f, 135),
+        FullBodyItem("Titan Glow", "bigGlow", "#fb5607", "#ffeb3b", 4.9f, 155),
+        FullBodyItem("Aqua Quad", "dotMicro4", "#4cc9f0", "#ffffff", 4.0f, 175),
+        FullBodyItem("Prism Ring", "dotRing", "#aacc00", "#00ffff", 4.4f, 195),
+        FullBodyItem("Vortex Star", "smallStar", "#ffbe0b", "#ff006e", 4.5f, 215),
+        FullBodyItem("Crystal Shard", "diamondStar", "#00f5d4", "#ffffff", 4.6f, 235),
+        FullBodyItem("SGS Supreme", "finalGlow", "#ff006e", "#ffeb3b", 5.0f, 250)
     )
 
     val heads = listOf(
         HeadItem("Classic Bot", "SGS", "#00f5d4", 0),
-        HeadItem("Cool Shade", "😎", "#ffbe0b", 500),
-        HeadItem("Fierce Viper", "🐍", "#00ff88", 750),
-        HeadItem("Fire Blaze", "🔥", "#fb5607", 1000),
-        HeadItem("Star King", "⭐", "#ffeb3b", 1250),
-        HeadItem("Royal Crown", "👑", "#ffd166", 1500),
-        HeadItem("Lightning", "⚡", "#3a86ff", 1750),
-        HeadItem("Alien Core", "👾", "#8338ec", 2000),
-        HeadItem("Dragon Eye", "🐲", "#06d6a0", 2250),
-        HeadItem("Diamond Head", "💎", "#4cc9f0", 2500),
-        HeadItem("Heart Pulse", "💖", "#ff006e", 2750),
-        HeadItem("Rocket Dash", "🚀", "#f72585", 3000),
-        HeadItem("Shadow Ninja", "🥷", "#aacc00", 3250),
-        HeadItem("Cyber Skull", "🤖", "#00ffff", 3500),
-        HeadItem("Omega Boss", "👑", "#ffbe0b", 4000)
+        HeadItem("Cool Shade", "😎", "#ffbe0b", 20),
+        HeadItem("Fierce Viper", "🐍", "#00ff88", 32),
+        HeadItem("Fire Blaze", "🔥", "#fb5607", 45),
+        HeadItem("Star King", "⭐", "#ffeb3b", 60),
+        HeadItem("Royal Crown", "👑", "#ffd166", 75),
+        HeadItem("Lightning", "⚡", "#3a86ff", 95),
+        HeadItem("Alien Core", "👾", "#8338ec", 115),
+        HeadItem("Dragon Eye", "🐲", "#06d6a0", 135),
+        HeadItem("Diamond Head", "💎", "#4cc9f0", 155),
+        HeadItem("Heart Pulse", "💖", "#ff006e", 175),
+        HeadItem("Rocket Dash", "🚀", "#f72585", 195),
+        HeadItem("Shadow Ninja", "🥷", "#aacc00", 215),
+        HeadItem("Cyber Skull", "🤖", "#00ffff", 235),
+        HeadItem("Omega Boss", "👑", "#ffbe0b", 250)
     )
 
     fun safeLevel(lv: Int): LevelCfg = levels[(lv - 1).coerceIn(0, levels.lastIndex)]
