@@ -1421,14 +1421,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun makeSgsShapeBadgeView(category: String, shapeKey: String, colorHex: String): View {
+    private fun makeSgsShapeBadgeView(
+        category: String,
+        shapeKey: String,
+        colorHex: String,
+        price: Int = 0
+    ): View {
         val accent = try { Color.parseColor(colorHex) } catch (_: Exception) { Color.CYAN }
+        val isPremium = price >= 7
+        val isMid = price >= 3
         return object : View(this@MainActivity) {
+            private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
             private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
             private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = dp(1.6f).toFloat()
-                color = Color.WHITE
+                strokeWidth = dp(1.8f).toFloat()
+                color = if (isPremium) Color.parseColor("#ffd700") else Color.WHITE
             }
             private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 textAlign = Paint.Align.CENTER
@@ -1444,7 +1452,18 @@ class MainActivity : AppCompatActivity() {
                 val h = height.toFloat()
                 val cx = w * 0.5f
                 val cy = h * 0.5f
-                val r = minOf(w, h) * 0.44f
+                val r = minOf(w, h) * 0.42f
+
+                if (isMid) {
+                    glowPaint.color = Color.argb(
+                        if (isPremium) 95 else 55,
+                        Color.red(accent),
+                        Color.green(accent),
+                        Color.blue(accent)
+                    )
+                    canvas.drawCircle(cx, cy, r * 1.16f, glowPaint)
+                }
+
                 fillPaint.color = accent
                 path.reset()
 
@@ -1538,7 +1557,7 @@ class MainActivity : AppCompatActivity() {
                 setColor(Color.parseColor(if (equipped) "#17273b" else "#151d2e"))
                 cornerRadius = dp(10).toFloat()
             }
-            val badge = makeSgsShapeBadgeView(category, shapeKey, colorHex).apply {
+            val badge = makeSgsShapeBadgeView(category, shapeKey, colorHex, price).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(10) }
             }
             addView(badge)
