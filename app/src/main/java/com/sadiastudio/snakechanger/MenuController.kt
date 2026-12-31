@@ -213,8 +213,8 @@ class MenuController(
                 typeface = Typeface.DEFAULT_BOLD
             })
             brandCol.addView(TextView(context).apply {
-                text = "$coins coins  •  $activeModeLabel"
-                setTextColor(Color.parseColor("#ffd700"))
+                text = "$coins Red SGS  •  $activeModeLabel"
+                setTextColor(Color.parseColor("#ff6b6b"))
                 textSize = 9.5f
             })
             header.addView(brandCol)
