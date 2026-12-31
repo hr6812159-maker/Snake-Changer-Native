@@ -2,7 +2,10 @@ package com.sadiastudio.snakechanger
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -28,6 +31,8 @@ import com.sadiastudio.snakechanger.menu.MenuController
 import com.sadiastudio.snakechanger.settings.SettingsController
 import com.sadiastudio.snakechanger.spinwheel.SpinWheelController
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 class MainActivity : AppCompatActivity() {
@@ -1054,9 +1059,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun openShopPanel(activeTab: Int, source: DrawerSource = DrawerSource.NONE) {
         pauseActiveMode()
-        showPanel(title = "Shop Unique", source = source) { body ->
+        showPanel(title = "Shop Unique • SGS", source = source) { body ->
             body.addView(TextView(this).apply {
-                text = "Custom styles apply to Classic Snake (15 levels)"
+                text = "SGS Branded custom styles • Classic Snake (15 levels)"
                 setTextColor(Color.parseColor("#94a3b8"))
                 textSize = 10f
                 setPadding(dp(4), 0, dp(4), dp(8))
@@ -1092,86 +1097,126 @@ class MainActivity : AppCompatActivity() {
                 0 -> GameData.foodItems.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("fP", idx) || idx == 0
                     val equipped = selectedFood == idx
-                    body.addView(makeShopRow("${item.name} • ${item.shape} • ${item.price} SGS", item.colorHex, unlocked, equipped, item.price) {
-                        if (unlocked) {
-                            selectedFood = idx
-                            prefs.edit().putInt("sel_food", idx).apply()
-                            syncAllUi()
-                            openShopPanel(0, source)
-                        } else if (coins >= item.price) {
-                            updateCoins(coins - item.price)
-                            unlockItem("fP", idx)
-                            selectedFood = idx
-                            prefs.edit().putInt("sel_food", idx).apply()
-                            syncAllUi()
-                            openShopPanel(0, source)
-                        } else {
-                            showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
+                    body.addView(
+                        makeShopRow(
+                            title = "SGS ${item.name} • ${item.shape} • ${item.price} SGS",
+                            colorHex = item.colorHex,
+                            category = "food",
+                            shapeKey = item.shape,
+                            unlocked = unlocked,
+                            equipped = equipped,
+                            price = item.price
+                        ) {
+                            if (unlocked) {
+                                selectedFood = idx
+                                prefs.edit().putInt("sel_food", idx).apply()
+                                syncAllUi()
+                                openShopPanel(0, source)
+                            } else if (coins >= item.price) {
+                                updateCoins(coins - item.price)
+                                unlockItem("fP", idx)
+                                selectedFood = idx
+                                prefs.edit().putInt("sel_food", idx).apply()
+                                syncAllUi()
+                                openShopPanel(0, source)
+                            } else {
+                                showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
+                            }
                         }
-                    })
+                    )
                 }
                 1 -> GameData.bodyItems.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("bP", idx) || idx == 0
                     val equipped = selectedBody == idx
-                    body.addView(makeShopRow("${item.name} • ${item.pattern} • ${item.price} SGS", item.colorHex, unlocked, equipped, item.price) {
-                        if (unlocked) {
-                            selectedBody = idx
-                            prefs.edit().putInt("sel_body", idx).apply()
-                            syncAllUi()
-                            openShopPanel(1, source)
-                        } else if (coins >= item.price) {
-                            updateCoins(coins - item.price)
-                            unlockItem("bP", idx)
-                            selectedBody = idx
-                            prefs.edit().putInt("sel_body", idx).apply()
-                            syncAllUi()
-                            openShopPanel(1, source)
-                        } else {
-                            showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
+                    body.addView(
+                        makeShopRow(
+                            title = "SGS ${item.name} • ${item.pattern} • ${item.price} SGS",
+                            colorHex = item.colorHex,
+                            category = "body",
+                            shapeKey = item.pattern,
+                            unlocked = unlocked,
+                            equipped = equipped,
+                            price = item.price
+                        ) {
+                            if (unlocked) {
+                                selectedBody = idx
+                                prefs.edit().putInt("sel_body", idx).apply()
+                                syncAllUi()
+                                openShopPanel(1, source)
+                            } else if (coins >= item.price) {
+                                updateCoins(coins - item.price)
+                                unlockItem("bP", idx)
+                                selectedBody = idx
+                                prefs.edit().putInt("sel_body", idx).apply()
+                                syncAllUi()
+                                openShopPanel(1, source)
+                            } else {
+                                showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
+                            }
                         }
-                    })
+                    )
                 }
                 2 -> GameData.fullBodies.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("fbP", idx) || idx == 0
                     val equipped = selectedFull == idx
-                    body.addView(makeShopRow("${item.name} • ${item.pattern} • ${item.price} SGS", item.dotHex, unlocked, equipped, item.price) {
-                        if (unlocked) {
-                            selectedFull = idx
-                            prefs.edit().putInt("sel_full", idx).apply()
-                            syncAllUi()
-                            openShopPanel(2, source)
-                        } else if (coins >= item.price) {
-                            updateCoins(coins - item.price)
-                            unlockItem("fbP", idx)
-                            selectedFull = idx
-                            prefs.edit().putInt("sel_full", idx).apply()
-                            syncAllUi()
-                            openShopPanel(2, source)
-                        } else {
-                            showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
+                    body.addView(
+                        makeShopRow(
+                            title = "SGS ${item.name} • ${item.pattern} • ${item.price} SGS",
+                            colorHex = item.dotHex,
+                            category = "full",
+                            shapeKey = item.pattern,
+                            unlocked = unlocked,
+                            equipped = equipped,
+                            price = item.price
+                        ) {
+                            if (unlocked) {
+                                selectedFull = idx
+                                prefs.edit().putInt("sel_full", idx).apply()
+                                syncAllUi()
+                                openShopPanel(2, source)
+                            } else if (coins >= item.price) {
+                                updateCoins(coins - item.price)
+                                unlockItem("fbP", idx)
+                                selectedFull = idx
+                                prefs.edit().putInt("sel_full", idx).apply()
+                                syncAllUi()
+                                openShopPanel(2, source)
+                            } else {
+                                showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
+                            }
                         }
-                    })
+                    )
                 }
                 else -> GameData.heads.forEachIndexed { idx, item ->
                     val unlocked = isItemUnlocked("hP", idx) || idx == 0
                     val equipped = selectedHead == idx
-                    body.addView(makeShopRow("${item.name} ${item.emoji} • ${item.price} SGS", item.colorHex, unlocked, equipped, item.price) {
-                        if (unlocked) {
-                            selectedHead = idx
-                            prefs.edit().putInt("sel_head", idx).apply()
-                            syncAllUi()
-                            openShopPanel(3, source)
-                        } else if (coins >= item.price) {
-                            updateCoins(coins - item.price)
-                            unlockItem("hP", idx)
-                            selectedHead = idx
-                            prefs.edit().putInt("sel_head", idx).apply()
-                            syncAllUi()
-                            openShopPanel(3, source)
-                        } else {
-                            showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
+                    body.addView(
+                        makeShopRow(
+                            title = "SGS ${item.name} • ${item.price} SGS",
+                            colorHex = item.colorHex,
+                            category = "head",
+                            shapeKey = item.emoji,
+                            unlocked = unlocked,
+                            equipped = equipped,
+                            price = item.price
+                        ) {
+                            if (unlocked) {
+                                selectedHead = idx
+                                prefs.edit().putInt("sel_head", idx).apply()
+                                syncAllUi()
+                                openShopPanel(3, source)
+                            } else if (coins >= item.price) {
+                                updateCoins(coins - item.price)
+                                unlockItem("hP", idx)
+                                selectedHead = idx
+                                prefs.edit().putInt("sel_head", idx).apply()
+                                syncAllUi()
+                                openShopPanel(3, source)
+                            } else {
+                                showSimpleDialog("Not Enough Red SGS", "Need ${item.price} Red SGS. You have $coins Red SGS.")
+                            }
                         }
-                    })
+                    )
                 }
             }
         }
@@ -1376,9 +1421,109 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun makeSgsShapeBadgeView(category: String, shapeKey: String, colorHex: String): View {
+        val accent = try { Color.parseColor(colorHex) } catch (_: Exception) { Color.CYAN }
+        return object : View(this@MainActivity) {
+            private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+            private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = dp(1.6f).toFloat()
+                color = Color.WHITE
+            }
+            private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                color = Color.WHITE
+                textSize = dp(8.5f).toFloat()
+            }
+            private val path = Path()
+
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val w = width.toFloat()
+                val h = height.toFloat()
+                val cx = w * 0.5f
+                val cy = h * 0.5f
+                val r = minOf(w, h) * 0.44f
+                fillPaint.color = accent
+                path.reset()
+
+                val key = shapeKey.lowercase(Locale.US)
+                when {
+                    category == "food" && (key.contains("star") || key.contains("moon")) -> {
+                        for (i in 0 until 10) {
+                            val rad = if (i % 2 == 0) r else r * 0.52f
+                            val ang = Math.toRadians((i * 36.0) - 90.0)
+                            val px = cx + (cos(ang) * rad).toFloat()
+                            val py = cy + (sin(ang) * rad).toFloat()
+                            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                        }
+                        path.close()
+                        canvas.drawPath(path, fillPaint)
+                        canvas.drawPath(path, strokePaint)
+                    }
+                    category == "food" && key.contains("triangle") -> {
+                        path.moveTo(cx, cy - r)
+                        path.lineTo(cx + r, cy + r * 0.85f)
+                        path.lineTo(cx - r, cy + r * 0.85f)
+                        path.close()
+                        canvas.drawPath(path, fillPaint)
+                        canvas.drawPath(path, strokePaint)
+                    }
+                    category == "food" && key.contains("diamond") -> {
+                        path.moveTo(cx, cy - r)
+                        path.lineTo(cx + r, cy)
+                        path.lineTo(cx, cy + r)
+                        path.lineTo(cx - r, cy)
+                        path.close()
+                        canvas.drawPath(path, fillPaint)
+                        canvas.drawPath(path, strokePaint)
+                    }
+                    category == "food" && key.contains("heart") -> {
+                        path.moveTo(cx, cy + r * 0.9f)
+                        path.cubicTo(cx + r * 1.4f, cy, cx + r * 0.7f, cy - r * 0.9f, cx, cy - r * 0.25f)
+                        path.cubicTo(cx - r * 0.7f, cy - r * 0.9f, cx - r * 1.4f, cy, cx, cy + r * 0.9f)
+                        path.close()
+                        canvas.drawPath(path, fillPaint)
+                        canvas.drawPath(path, strokePaint)
+                    }
+                    category == "body" -> {
+                        canvas.drawRoundRect(cx - r, cy - r * 0.78f, cx + r, cy + r * 0.78f, dp(7).toFloat(), dp(7).toFloat(), fillPaint)
+                        canvas.drawRoundRect(cx - r, cy - r * 0.78f, cx + r, cy + r * 0.78f, dp(7).toFloat(), dp(7).toFloat(), strokePaint)
+                    }
+                    category == "full" -> {
+                        canvas.drawCircle(cx, cy, r, fillPaint)
+                        canvas.drawCircle(cx, cy, r, strokePaint)
+                    }
+                    category == "head" -> {
+                        path.moveTo(cx + r, cy)
+                        path.lineTo(cx - r * 0.55f, cy - r * 0.85f)
+                        path.lineTo(cx - r * 0.85f, cy)
+                        path.lineTo(cx - r * 0.55f, cy + r * 0.85f)
+                        path.close()
+                        canvas.drawPath(path, fillPaint)
+                        canvas.drawPath(path, strokePaint)
+                    }
+                    else -> {
+                        canvas.drawCircle(cx, cy, r, fillPaint)
+                        canvas.drawCircle(cx, cy, r, strokePaint)
+                    }
+                }
+                textPaint.color = Color.BLACK
+                canvas.drawText("SGS", cx + 0.8f, cy + dp(3).toFloat() + 0.8f, textPaint)
+                textPaint.color = Color.WHITE
+                canvas.drawText("SGS", cx, cy + dp(3).toFloat(), textPaint)
+            }
+        }
+    }
+
+    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun makeShopRow(
         title: String,
         colorHex: String,
+        category: String = "food",
+        shapeKey: String = "circle",
         unlocked: Boolean,
         equipped: Boolean,
         price: Int,
@@ -1393,11 +1538,10 @@ class MainActivity : AppCompatActivity() {
                 setColor(Color.parseColor(if (equipped) "#17273b" else "#151d2e"))
                 cornerRadius = dp(10).toFloat()
             }
-            val dot = View(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(8) }
-                background = makeBoxDrawable(colorHex, colorHex, 6f, 0)
+            val badge = makeSgsShapeBadgeView(category, shapeKey, colorHex).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(10) }
             }
-            addView(dot)
+            addView(badge)
             addView(TextView(this@MainActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = title
