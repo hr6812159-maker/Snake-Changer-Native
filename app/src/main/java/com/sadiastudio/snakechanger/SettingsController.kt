@@ -236,7 +236,7 @@ class SettingsController(
             typeface = Typeface.DEFAULT_BOLD
         })
         accountCol.addView(TextView(context).apply {
-            text = "$coins coins  •  Best score $highScore"
+            text = "$coins Red SGS  •  Best score $highScore"
             setTextColor(Color.parseColor("#94a3b8"))
             textSize = 10f
             setPadding(0, dp(2), 0, 0)
@@ -326,7 +326,7 @@ class SettingsController(
 
         root.addView(buildNavRow(
             title = "Rate $gameName",
-            subtitle = "Open on APKPure (bonus info: +$rateBonusCoins coins)",
+            subtitle = "Open on APKPure (bonus info: +$rateBonusCoins Red SGS)",
             trailingText = "",
             onClick = onRateUsClick
         ))
@@ -343,7 +343,7 @@ class SettingsController(
 
         root.addView(buildNavRow(
             title = "Reset high score",
-            subtitle = "Resets Classic & Real Snake scores (coins & unlocks safe)",
+            subtitle = "Resets Classic & Real Snake scores (Red SGS & unlocks safe)",
             trailingText = "Reset",
             trailingColorHex = "#f87171",
             onClick = onRequestSecureReset
@@ -355,7 +355,7 @@ class SettingsController(
         val infoLines = listOf(
             "App: $gameName ($brandName) • Rated 3+",
             "Studio: $studioName • Developer: $developerName",
-            "Saved locally on device (coins, skins, levels)",
+            "Saved locally on device (Red SGS, skins, levels)",
             "Permissions: Network, vibrate & notifications"
         )
         infoLines.forEachIndexed { idx, line ->
