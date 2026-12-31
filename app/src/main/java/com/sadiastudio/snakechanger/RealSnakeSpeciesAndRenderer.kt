@@ -75,12 +75,9 @@ val realSnakeSpeciesList: List<Species> = listOf(
 )
 
 fun realSnakeUnlockCoinCost(levelId: Int): Int {
-    val safeId = levelId.coerceIn(1, 30)
-    return when (safeId) {
-        1 -> 0
-        in 2..10 -> 1000 + (safeId - 1) * 10
-        in 11..20 -> 2000 + (safeId - 10) * 10
-        else -> 3000 + (safeId - 20) * 10
+    val safeId = levelId.coerceIn(1, realSnakeSpeciesList.size)
+    return GameData.realSnakeLevelCosts.getOrElse(safeId - 1) {
+        GameData.realSnakeLevelCosts.last()
     }
 }
 
