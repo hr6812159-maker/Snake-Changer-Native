@@ -435,28 +435,29 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)).apply { bottomMargin = dp(2) }
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(10), 0)
+            setPadding(dp(6), 0, dp(6), 0)
             background = makeBoxDrawable("#11111e", "#00ffff", 7f, 1)
         }
         coinTopText = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.95f)
             setTextColor(Color.parseColor("#ff6b6b"))
-            textSize = 9.5f
+            textSize = 8.8f
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
         }
         scoreLvTopText = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.45f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.45f)
             setTextColor(Color.parseColor("#ffeb3b"))
-            textSize = 9.2f
+            textSize = 8.4f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            setPadding(dp(2), 0, dp(2), 0)
             maxLines = 1
         }
         speedTopText = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.85f)
             setTextColor(Color.parseColor("#00ff88"))
-            textSize = 9.2f
+            textSize = 8.8f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.END
             maxLines = 1
@@ -497,7 +498,7 @@ class MainActivity : AppCompatActivity() {
                         val savedBest = realSnakeModeView.getSavedBestForSpecies(currentRealSpeciesIdx)
                         val shownProgress = maxOf(eaten, savedBest)
                         val spdText = String.format(Locale.US, "%.1f", spd)
-                        scoreLvTopText.text = "R$spNo $spName ($shownProgress/$goal) • SCORE $sc"
+                        scoreLvTopText.text = "R$spNo $spName ($shownProgress/$goal) • SC $sc"
                         speedTopText.text = "SPD $spdText"
                     }
                 }
@@ -1302,7 +1303,7 @@ class MainActivity : AppCompatActivity() {
             val sp = realSnakeModeView.getCurrentSpecies()
             val savedBest = realSnakeModeView.getSavedBestForCurrentSpecies()
             val spdStr = String.format(Locale.US, "%.1f", realSnakeModeView.getActiveSpeed())
-            scoreLvTopText.text = "R${sp.id} ${sp.name} ($savedBest/${sp.goal}) • SCORE 0"
+            scoreLvTopText.text = "R${sp.id} ${sp.name} ($savedBest/${sp.goal}) • SC 0"
             speedTopText.text = "SPD $spdStr"
             canvasFrame.background = makeBoxDrawable(formatHex(sp.bg1), formatHex(sp.c1), 12f, 2)
         } else {
