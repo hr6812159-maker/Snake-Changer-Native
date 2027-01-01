@@ -1,14 +1,12 @@
 package com.sadiastudio.snakechanger
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -82,8 +80,6 @@ class MainActivity : AppCompatActivity() {
     private var batterySaverOn: Boolean = false
     private var themeId: String = "dark"
     private var playerId: String = ""
-
-    private val apkpureUrl = "https://apkpure.com/p/com.sadiastudio.snakechanger"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -216,39 +212,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun openRateUsUrl() {
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apkpureUrl))
-            startActivity(intent)
+            StoreHelper.openRate(this)
         } catch (_: Throwable) {
             showSimpleDialog(
                 "Rate ${GameData.GAME_NAME}",
-                "Could not open store page:\n$apkpureUrl"
+                "Could not open store page:\n${StoreHelper.getMyLink(this)}"
             )
         }
     }
 
     private fun shareGame() {
-        val shareUrl = apkpureUrl
-
-        val message = buildString {
-            append("Play ${GameData.GAME_NAME}!")
-            append("\n15 Classic levels with new layered themes, 30 Real Snake challenges, Spin Wheel & custom styles.")
-            append("\n$shareUrl")
-        }
-
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, GameData.GAME_NAME)
-            putExtra(Intent.EXTRA_TEXT, message)
-        }
-
-        val chooser = Intent.createChooser(sendIntent, "Share ${GameData.GAME_NAME}")
         try {
-            startActivity(chooser)
+            StoreHelper.shareGame(this)
         } catch (_: Throwable) {
             returnToSettingsOnBack = true
             showSimpleDialog(
                 "Share ${GameData.GAME_NAME}",
-                "Share link: $shareUrl"
+                "Share link: ${StoreHelper.getMyLink(this)}"
             )
         }
     }
