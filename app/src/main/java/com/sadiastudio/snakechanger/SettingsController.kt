@@ -14,6 +14,7 @@ import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.sadiastudio.snakechanger.StoreHelper
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -326,7 +327,7 @@ class SettingsController(
 
         root.addView(buildNavRow(
             title = "Rate $gameName",
-            subtitle = "Open on APKPure (bonus info: +$rateBonusCoins Red SGS)",
+            subtitle = "Tap to rate (+$rateBonusCoins Red SGS)",
             trailingText = "",
             onClick = onRateUsClick
         ))
@@ -334,7 +335,7 @@ class SettingsController(
 
         root.addView(buildNavRow(
             title = "Share $gameName",
-            subtitle = "apkpure.com/p/com.sadiastudio.snakechanger",
+            subtitle = StoreHelper.getMyLink(context),
             trailingText = "Share",
             trailingColorHex = "#38bdf8",
             onClick = onShareClick
