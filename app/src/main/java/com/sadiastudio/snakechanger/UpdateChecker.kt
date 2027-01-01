@@ -39,13 +39,7 @@ object UpdateChecker {
                     ).takeIf { it.isNotBlank() && it != "null" }
                         ?: "${GameData.GAME_NAME} can be updated."
 
-                    val rawDownloadUrl = json.optString("downloadUrl", FALLBACK_STORE_URL).trim()
-                    val downloadUrl = if (rawDownloadUrl.isEmpty() || rawDownloadUrl == "null") {
-                        FALLBACK_STORE_URL
-                    } else {
-                        rawDownloadUrl
-                    }
-
+                    val downloadUrl = getMyStoreLink(activity, json)
                     val currentVersionCode = getCurrentVersionCode(activity)
 
                     if (latestVersionCode > currentVersionCode) {
@@ -61,10 +55,39 @@ object UpdateChecker {
                     }
                 }
             } catch (_: Exception) {
-                // Keep game running smoothly if offline or request fails
             } finally {
                 connection?.disconnect()
             }
+        }
+    }
+
+    private fun getMyStoreLink(activity: Activity, json: JSONObject): String {
+        val stores = json.optJSONObject("stores")
+        val myStore = getMyStore(activity)
+
+        val myLink = stores?.optString(myStore, "")?.trim() ?: ""
+        if (myLink.isNotEmpty() && myLink != "null") return myLink
+
+        val fallback = json.optString("downloadUrl", FALLBACK_STORE_URL).trim()
+        return if (fallback.isEmpty() || fallback == "null") FALLBACK_STORE_URL else fallback
+    }
+
+    private fun getMyStore(activity: Activity): String {
+        val installer = try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                activity.packageManager.getInstallSourceInfo(activity.packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                activity.packageManager.getInstallerPackageName(activity.packageName)
+            }
+        } catch (_: Exception) { null }
+
+        return when (installer) {
+            "com.google.android.vending" -> "play"
+            "com.heytap.market", "com.oppo.market" -> "oppo"
+            "com.apkpure.aegon" -> "apkpure"
+            "com.itchio.itchapp" -> "itch"
+            else -> "itch"
         }
     }
 
