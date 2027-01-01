@@ -5,7 +5,6 @@ import android.os.Build
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.concurrent.thread
 
 object UpdateChecker {
 
@@ -15,7 +14,7 @@ object UpdateChecker {
         "https://apkpure.com/p/com.sadiastudio.snakechanger"
 
     fun checkForUpdate(activity: Activity) {
-        thread {
+        Thread {
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL(VERSION_JSON_URL).openConnection() as HttpURLConnection).apply {
@@ -58,6 +57,9 @@ object UpdateChecker {
             } finally {
                 connection?.disconnect()
             }
+        }.apply {
+            isDaemon = true
+            start()
         }
     }
 
@@ -95,7 +97,7 @@ object UpdateChecker {
         return try {
             val packageInfo = activity.packageManager.getPackageInfo(activity.packageName, 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                packageInfo.longVersionCode.toInt()
+                packageInfo.longVersionCode.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             } else {
                 @Suppress("DEPRECATION")
                 packageInfo.versionCode
