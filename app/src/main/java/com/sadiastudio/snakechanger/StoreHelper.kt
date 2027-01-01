@@ -7,7 +7,7 @@ import android.os.Build
 
 object StoreHelper {
 
-    fun getMyLink(context: Context): String {
+    fun getInstallerKey(context: Context): String {
         val installer = try {
             if (Build.VERSION.SDK_INT >= 30) {
                 context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
@@ -19,11 +19,17 @@ object StoreHelper {
             null
         }
 
-        return if (installer == "com.apkpure.aegon") {
-            "https://apkpure.com/p/com.sadiastudio.snakechanger"
-        } else {
-            "https://sadia-studio.itch.io/snake-changer"
+        return when (installer) {
+            "com.google.android.vending" -> "play"
+            "com.heytap.market", "com.oppo.market" -> "oppo"
+            "com.apkpure.aegon" -> "apkpure"
+            "com.itchio.itchapp" -> "itch"
+            else -> "itch"
         }
+    }
+
+    fun getMyLink(context: Context): String {
+        return GameData.storeUrlFor(getInstallerKey(context))
     }
 
     fun openRate(context: Context) {
@@ -32,7 +38,7 @@ object StoreHelper {
     }
 
     fun shareGame(context: Context) {
-        val text = "Play Snake Changer - SGS! Download: " + getMyLink(context)
+        val text = "Play ${GameData.GAME_NAME}! Download: " + getMyLink(context)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
