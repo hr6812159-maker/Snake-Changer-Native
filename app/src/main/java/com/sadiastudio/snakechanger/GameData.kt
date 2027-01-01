@@ -45,7 +45,26 @@ object GameData {
     const val BRAND = "SGS"
     const val STUDIO = "Sadia Studio"
     const val DEVELOPER = "HR"
-    const val RATE_US_URL = "https://apkpure.com/p/com.sadiastudio.snakechanger"
+
+    // Single source of truth for store & update URLs
+    const val URL_APKPURE = "https://apkpure.com/p/com.sadiastudio.snakechanger"
+    const val URL_ITCH = "https://sadia-studio.itch.io/snake-changer"
+    const val URL_PLAY = ""
+    const val URL_OPPO = ""
+
+    const val RATE_US_URL = URL_APKPURE
+    const val UPDATE_JSON_URL =
+        "https://raw.githubusercontent.com/hr6812159-maker/snake-changer-update/refs/heads/main/version.json"
+
+    fun storeUrlFor(storeKey: String): String {
+        return when (storeKey) {
+            "play" -> URL_PLAY.ifBlank { URL_APKPURE }
+            "oppo" -> URL_OPPO.ifBlank { URL_APKPURE }
+            "itch" -> URL_ITCH.ifBlank { URL_APKPURE }
+            "apkpure" -> URL_APKPURE
+            else -> URL_ITCH.ifBlank { URL_APKPURE }
+        }
+    }
 
     // Red SGS Coin economy: standard food tracks level goal only (0 balance),
     // every 10th Red SGS Power Coin adds +1 to balance.
